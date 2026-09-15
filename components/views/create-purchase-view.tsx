@@ -1,107 +1,153 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useEffect, useMemo, useState } from 'react'
+import { Controller, useFieldArray, useForm } from 'react-hook-form'
 import { ArrowLeft, Check, PackagePlus, Plus, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { Panel } from '@/components/ui/panel'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { orders, procurementRequests, products } from '@/lib/data'
-import type { Order, ProcurementLineItem, ProcurementRequest } from '@/lib/types'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  receivingLocationOptions,
+  type ReceivingLocation,
+} from '@/lib/api/procurement'
+import type { ProductResponse } from '@/lib/api/products'
+import {
+  getDefaultPurchaseOrderValues,
+  nextPurchaseItem,
+  purchaseOrderSchema,
+  todayInputValue,
+  toCreatePurchaseOrderPayload,
+  type PurchaseOrderFormInput,
+  type PurchaseOrderFormValues,
+} from '@/lib/forms/procurement'
+import {
+  useCreatePurchaseOrderMutation,
+  useProcurementQuery,
+  useUpdatePurchaseOrderMutation,
+} from '@/lib/query/procurement'
+import { useProductsQuery } from '@/lib/query/products'
 
-type PurchaseItem = {
-  id: number
-  productId: string
-  quantity: number
-  unitCost: number
+function itemTotal(item: { quantity?: unknown, unitCost?: unknown }) {
+  return (Number(item.quantity) || 0) * (Number(item.unitCost) || 0)
 }
 
-type PurchaseRecord = Order | ProcurementRequest
-
-const activeProducts = products.filter((product) => product.status === 'Active')
-
-function parseAmount(value: string) {
-  return Number(value.replace(/[^\d]/g, '')) || 0
-}
-
-function nextPurchaseItem(id: number): PurchaseItem {
-  const firstProduct = activeProducts[0]
-
-  return {
-    id,
-    productId: firstProduct?.id ?? '',
-    quantity: 1,
-    unitCost: firstProduct ? parseAmount(firstProduct.cost) : 0,
-  }
-}
-
-function itemTotal(item: PurchaseItem) {
-  return item.quantity * item.unitCost
-}
-
-function recordId(record: PurchaseRecord) {
-  return 'po' in record ? record.po : record.id
-}
-
-function dateInputValue(value: string) {
-  const [datePart] = value.split(' (')
-  const parsed = new Date(datePart)
-
-  if (Number.isNaN(parsed.getTime())) {
-    return '2026-08-31'
+function FieldError({ message }: { message?: string }) {
+  if (!message) {
+    return null
   }
 
-  const month = String(parsed.getMonth() + 1).padStart(2, '0')
-  const day = String(parsed.getDate()).padStart(2, '0')
-
-  return `${parsed.getFullYear()}-${month}-${day}`
+  return <small className="field-error">{message}</small>
 }
 
-function productIdFromLineItem(item: ProcurementLineItem) {
-  return activeProducts.find((product) => product.name === item.name)?.id ?? activeProducts[0]?.id ?? ''
-}
-
-function lineItemsFromRecord(record?: PurchaseRecord) {
-  if (!record) {
-    return [
-      nextPurchaseItem(1),
-      { ...nextPurchaseItem(2), productId: activeProducts[1]?.id ?? activeProducts[0]?.id ?? '', unitCost: activeProducts[1] ? parseAmount(activeProducts[1].cost) : 0 },
-      { ...nextPurchaseItem(3), productId: activeProducts[2]?.id ?? activeProducts[0]?.id ?? '', quantity: 2, unitCost: activeProducts[2] ? parseAmount(activeProducts[2].cost) : 0 },
-    ]
+function procurementStatusLabel(status?: string) {
+  if (!status || status.toUpperCase() === 'DRAFT') {
+    return 'Draft'
   }
 
-  return record.items.map((item, index) => ({
-    id: index + 1,
-    productId: productIdFromLineItem(item),
-    quantity: item.qty,
-    unitCost: parseAmount(item.unitPrice),
-  }))
+  return status
 }
 
 export function CreatePurchaseView({ mode = 'create', purchaseId }: { mode?: 'create' | 'edit', purchaseId?: string }) {
-  const existingRecord = [...orders, ...procurementRequests].find((record) => recordId(record).replace('#', '') === purchaseId)
-  const [supplier, setSupplier] = useState(existingRecord?.supplier ?? 'Diageo Prestige')
-  const [expectedDelivery, setExpectedDelivery] = useState(existingRecord ? dateInputValue(existingRecord.expectedDelivery) : '2026-08-31')
-  const [receivingLocation, setReceivingLocation] = useState(existingRecord?.receivingLocation ?? 'Cold Storage')
-  const [requestPurpose, setRequestPurpose] = useState(existingRecord && 'title' in existingRecord ? existingRecord.title : 'Main Bar replenishment')
-  const [items, setItems] = useState<PurchaseItem[]>(lineItemsFromRecord(existingRecord))
+  const router = useRouter()
+  const purchaseOrderNumber = purchaseId ? decodeURIComponent(purchaseId) : ''
+  const productsQuery = useProductsQuery()
+  const procurementQuery = useProcurementQuery(purchaseOrderNumber, {
+    enabled: mode === 'edit' && Boolean(purchaseOrderNumber),
+  })
+  const activeProducts = useMemo(
+    () => (productsQuery.data?.content ?? []).filter((product) => product.active),
+    [productsQuery.data],
+  )
+  const existingRecord = mode === 'edit' ? procurementQuery.data : undefined
+  const defaultPurchaseValues = useMemo(
+    () => getDefaultPurchaseOrderValues(existingRecord, activeProducts),
+    [existingRecord, activeProducts],
+  )
+  const minimumDeliveryDate = useMemo(() => todayInputValue(), [])
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    setValue,
+    watch,
+    formState: { errors, isValid },
+  } = useForm<PurchaseOrderFormInput, unknown, PurchaseOrderFormValues>({
+    resolver: zodResolver(purchaseOrderSchema),
+    defaultValues: defaultPurchaseValues,
+    mode: 'onChange',
+  })
+  const { fields, append, remove } = useFieldArray({
+    control,
+    name: 'items',
+  })
   const [purchaseSaved, setPurchaseSaved] = useState(false)
-  const nextItemId = Math.max(...items.map((item) => item.id), 0) + 1
-  const subtotal = items.reduce((sum, item) => sum + itemTotal(item), 0)
-  const pageTitle = mode === 'edit' ? 'Edit Purchase Order' : 'Create Purchase Order'
-  const submitLabel = mode === 'edit' ? 'Save Purchase Order' : 'Create Purchase Order'
+  const [purchaseFailed, setPurchaseFailed] = useState(false)
+  const createPurchaseOrderMutation = useCreatePurchaseOrderMutation({
+    onSuccess: () => {
+      reset(getDefaultPurchaseOrderValues(undefined, activeProducts))
+      setPurchaseSaved(true)
+    },
+    onError: () => setPurchaseFailed(true),
+  })
+  const updatePurchaseOrderMutation = useUpdatePurchaseOrderMutation(purchaseOrderNumber, {
+    onSuccess: () => setPurchaseSaved(true),
+    onError: () => setPurchaseFailed(true),
+  })
+  const watchedItems = watch('items') ?? []
+  const purchaseNeed = watch('purchaseNeed')
+  const supplier = watch('supplier')
+  const receivingLocation = watch('receivingLocation')
+  const nextItemId = Math.max(...watchedItems.map((item) => item.rowId), 0) + 1
+  const subtotal = watchedItems.reduce((sum, item) => sum + itemTotal(item), 0)
+  const pageTitle = mode === 'edit' ? 'Update Procurement Order' : 'Create Purchase Order'
+  const submitLabel = mode === 'edit' ? 'Update Purchase Order' : 'Create Purchase Order'
+  const selectedProductSkus = watchedItems.map((item) => item.productSku).filter(Boolean)
+  const activeMutation = mode === 'edit' ? updatePurchaseOrderMutation : createPurchaseOrderMutation
+  const onSubmit = handleSubmit((values) => activeMutation.mutate(toCreatePurchaseOrderPayload(values)))
 
-  function updateItem(itemId: number, changes: Partial<PurchaseItem>) {
-    setItems(items.map((item) => item.id === itemId ? { ...item, ...changes } : item))
+  useEffect(() => {
+    reset(defaultPurchaseValues)
+  }, [defaultPurchaseValues, reset])
+
+  function setItemProduct(index: number, productSku: string) {
+    const product = activeProducts.find((candidate) => candidate.sku === productSku)
+
+    setValue(`items.${index}.productSku`, productSku, { shouldDirty: true, shouldValidate: true })
+    setValue(`items.${index}.unitCost`, product?.costPrice ?? 0, { shouldDirty: true, shouldValidate: true })
   }
 
-  function setItemProduct(itemId: number, productId: string) {
-    const product = activeProducts.find((candidate) => candidate.id === productId)
+  function productsAvailableForItem(productSku: string) {
+    return activeProducts.filter((product) =>
+      product.sku === productSku || !selectedProductSkus.includes(product.sku)
+    )
+  }
 
-    updateItem(itemId, {
-      productId,
-      unitCost: product ? parseAmount(product.cost) : 0,
-    })
+  function productSelectLabel(productSku: string) {
+    return activeProducts.find((product) => product.sku === productSku)?.name ?? productSku
+  }
+
+  function addPurchaseItem() {
+    const nextProduct = activeProducts.find((product) => !selectedProductSkus.includes(product.sku))
+
+    append(nextPurchaseItem(nextItemId, nextProduct), { shouldFocus: false })
+  }
+
+  function confirmPurchaseSaved() {
+    setPurchaseSaved(false)
+    createPurchaseOrderMutation.reset()
+    updatePurchaseOrderMutation.reset()
+    router.push('/procurement')
   }
 
   return (
@@ -112,41 +158,74 @@ export function CreatePurchaseView({ mode = 'create', purchaseId }: { mode?: 'cr
       <PageHeader
         eyebrow="Supply Chain"
         title={pageTitle}
-        description="Procure multiple products in one purchase order for the bar operation."
-        action={<span className="shift-chip"><i /> {mode === 'edit' ? existingRecord?.status ?? 'Draft' : 'Draft'}</span>}
+        description={mode === 'edit' ? 'Update the pending procurement order before approval.' : 'Procure multiple products in one purchase order for the bar operation.'}
+        action={<span className="shift-chip"><i /> {procurementStatusLabel(mode === 'edit' ? existingRecord?.status : undefined)}</span>}
       />
-      <div className="purchase-create-layout">
+      {mode === 'edit' && procurementQuery.isLoading && (
+        <div className="panel table-empty">Loading procurement order...</div>
+      )}
+      {mode === 'edit' && procurementQuery.isError && (
+        <div className="panel table-empty">Procurement order could not be loaded.</div>
+      )}
+      <form className="purchase-create-layout" onSubmit={onSubmit} noValidate>
         <div className="purchase-create-main">
           <Panel title="Purchase Details" icon={PackagePlus}>
             <div className="purchase-form-grid">
-              <label>
+              <label data-invalid={errors.purchaseNeed ? true : undefined}>
                 Purchase Need
-                <input value={requestPurpose} onChange={(event) => setRequestPurpose(event.target.value)} />
+                <input aria-invalid={!!errors.purchaseNeed} {...register('purchaseNeed')} />
+                <FieldError message={errors.purchaseNeed?.message} />
               </label>
-              <label>
+              <label data-invalid={errors.supplier ? true : undefined}>
                 Supplier
-                <input value={supplier} onChange={(event) => setSupplier(event.target.value)} />
+                <input aria-invalid={!!errors.supplier} {...register('supplier')} />
+                <FieldError message={errors.supplier?.message} />
               </label>
-              <label>
+              <label data-invalid={errors.expectedDelivery ? true : undefined}>
                 Expected Delivery
-                <input type="date" value={expectedDelivery} onChange={(event) => setExpectedDelivery(event.target.value)} />
+                <input
+                  type="date"
+                  min={minimumDeliveryDate}
+                  aria-invalid={!!errors.expectedDelivery}
+                  {...register('expectedDelivery')}
+                />
+                <FieldError message={errors.expectedDelivery?.message} />
               </label>
-              <label>
+              <label data-invalid={errors.receivingLocation ? true : undefined}>
                 Receiving Location
-                <select value={receivingLocation} onChange={(event) => setReceivingLocation(event.target.value)}>
-                  <option>Cold Storage</option>
-                  <option>Main Bar</option>
-                </select>
+                <Controller
+                  name="receivingLocation"
+                  control={control}
+                  render={({ field }) => (
+                    <Select<ReceivingLocation>
+                      value={field.value as ReceivingLocation || null}
+                      onValueChange={(value) => field.onChange(value ?? '')}
+                    >
+                      <SelectTrigger aria-invalid={!!errors.receivingLocation} aria-label="Select receiving location" onBlur={field.onBlur}>
+                        <SelectValue placeholder="Select location" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {receivingLocationOptions.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {option}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+                <FieldError message={errors.receivingLocation?.message} />
               </label>
             </div>
           </Panel>
           <Panel
             title="Products to Procure"
-            countLabel={`${items.length} ITEMS`}
+            countLabel={`${fields.length} ITEMS`}
             actions={
               <button
                 className="action-button secondary"
-                onClick={() => setItems([...items, nextPurchaseItem(nextItemId)])}
+                disabled={productsQuery.isLoading || activeProducts.length <= selectedProductSkus.length}
+                onClick={addPurchaseItem}
                 type="button"
               >
                 <Plus /> Add Product
@@ -161,48 +240,101 @@ export function CreatePurchaseView({ mode = 'create', purchaseId }: { mode?: 'cr
                 <span>Total</span>
                 <span />
               </div>
-              {items.map((item) => (
-                <div className="purchase-line-row" key={item.id}>
-                  <select value={item.productId} onChange={(event) => setItemProduct(item.id, event.target.value)}>
-                    {activeProducts.map((product) => (
-                      <option key={product.id} value={product.id}>{product.name}</option>
-                    ))}
-                  </select>
-                  <input value={item.quantity} onChange={(event) => updateItem(item.id, { quantity: Number(event.target.value) || 0 })} inputMode="numeric" />
-                  <input value={item.unitCost.toLocaleString()} onChange={(event) => updateItem(item.id, { unitCost: parseAmount(event.target.value) })} inputMode="numeric" />
+              {productsQuery.isLoading && (
+                <div className="table-empty">Loading products...</div>
+              )}
+              {productsQuery.isError && (
+                <div className="table-empty">Products could not be loaded for procurement.</div>
+              )}
+              {fields.map((field, index) => {
+                const item = watchedItems[index] ?? field
+                const itemErrors = errors.items?.[index]
+
+                return (
+                <div className="purchase-line-row" key={field.id}>
+                  <div>
+                    <Controller
+                      name={`items.${index}.productSku`}
+                      control={control}
+                      render={({ field: productField }) => (
+                        <Select<string>
+                          value={productField.value || null}
+                          onValueChange={(value) => value && setItemProduct(index, value)}
+                          itemToStringLabel={productSelectLabel}
+                        >
+                          <SelectTrigger aria-invalid={!!itemErrors?.productSku} aria-label="Select product to procure" onBlur={productField.onBlur}>
+                            <SelectValue placeholder="Select product" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {productsAvailableForItem(productField.value).map((product) => (
+                              <SelectItem key={product.id} value={product.sku}>
+                                {product.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    />
+                    <FieldError message={itemErrors?.productSku?.message} />
+                  </div>
+                  <div>
+                    <input type="number" min="1" step="1" inputMode="numeric" aria-invalid={!!itemErrors?.quantity} {...register(`items.${index}.quantity`)} />
+                    <FieldError message={itemErrors?.quantity?.message} />
+                  </div>
+                  <div>
+                    <input type="number" min="0" step="0.01" inputMode="decimal" aria-invalid={!!itemErrors?.unitCost} {...register(`items.${index}.unitCost`)} />
+                    <FieldError message={itemErrors?.unitCost?.message} />
+                  </div>
                   <strong>₦{itemTotal(item).toLocaleString()}</strong>
                   <button
                     aria-label="Remove purchase item"
                     className="remove-row-button"
-                    disabled={items.length === 1}
-                    onClick={() => setItems(items.filter((candidate) => candidate.id !== item.id))}
+                    disabled={fields.length === 1}
+                    onClick={() => remove(index)}
                     type="button"
                   >
                     <Trash2 />
                   </button>
                 </div>
-              ))}
+              )})}
+              <FieldError message={errors.items?.root?.message ?? errors.items?.message} />
             </div>
           </Panel>
         </div>
         <aside className="purchase-summary panel">
-          <StatusBadge>{mode === 'edit' ? existingRecord?.status ?? 'DRAFT' : 'DRAFT'}</StatusBadge>
+          <StatusBadge>{procurementStatusLabel(mode === 'edit' ? existingRecord?.status : undefined)}</StatusBadge>
           <h2>Purchase Summary</h2>
-          <div><span>Need</span><b>{requestPurpose}</b></div>
-          <div><span>Supplier</span><b>{supplier}</b></div>
+          <div><span>Need</span><b>{purchaseNeed || 'Not set'}</b></div>
+          <div><span>Supplier</span><b>{supplier || 'Not set'}</b></div>
           <div><span>Receiving</span><b>{receivingLocation}</b></div>
-          <div><span>Line Items</span><b>{items.length}</b></div>
+          <div><span>Line Items</span><b>{fields.length}</b></div>
           <div className="total"><span>Estimated Total</span><strong>₦{subtotal.toLocaleString()}</strong></div>
-          <button className="action-button" onClick={() => setPurchaseSaved(true)} type="button"><Check /> {submitLabel}</button>
+          <button
+            className="action-button"
+            disabled={!isValid || activeMutation.isPending || (mode === 'edit' && procurementQuery.isLoading)}
+            type="submit"
+          >
+            <Check /> {activeMutation.isPending ? 'Saving...' : submitLabel}
+          </button>
         </aside>
-      </div>
+      </form>
       {purchaseSaved && (
         <div className="modal-backdrop" role="presentation">
           <div className="success-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-success-title">
             <div className="success-icon">✓</div>
-            <h2 id="purchase-success-title">{mode === 'edit' ? 'Purchase Order Saved' : 'Purchase Order Created Successfully'}</h2>
-            <p>{mode === 'edit' ? 'The purchase order details have been updated.' : 'The purchase order has been created and is ready for procurement tracking.'}</p>
-            <button className="action-button" onClick={() => setPurchaseSaved(false)} type="button">Done</button>
+            <h2 id="purchase-success-title">{mode === 'edit' ? 'Procurement Order Updated' : 'Purchase Order Created Successfully'}</h2>
+            <p>{mode === 'edit' ? 'The purchase order details have been updated.' : 'The purchase order has been submitted for pending approval.'}</p>
+            <button className="action-button" onClick={confirmPurchaseSaved} type="button">OK</button>
+          </div>
+        </div>
+      )}
+      {purchaseFailed && (
+        <div className="modal-backdrop" role="presentation">
+          <div className="success-modal" role="dialog" aria-modal="true" aria-labelledby="purchase-failure-title">
+            <div className="failure-icon">X</div>
+            <h2 id="purchase-failure-title">{mode === 'edit' ? 'Procurement Order Was Not Updated' : 'Purchase Order Was Not Created'}</h2>
+            <p>{mode === 'edit' ? 'We could not update this procurement order right now. Please check the details and try again.' : 'We could not create this purchase order right now. Please check the details and try again.'}</p>
+            <button className="action-button" onClick={() => setPurchaseFailed(false)} type="button">OK</button>
           </div>
         </div>
       )}

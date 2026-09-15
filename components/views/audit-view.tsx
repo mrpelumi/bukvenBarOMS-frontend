@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { ActionButton } from '@/components/ui/action-button'
 import { auditRecords } from '@/lib/data'
 
+const pageSize = 10
 const moduleOptions = [
   { value: 'all', label: 'All Modules' },
   ...Array.from(new Set(auditRecords.map((record) => record.module))).map((module) => ({
@@ -20,12 +21,18 @@ const moduleOptions = [
 export function AuditView() {
   const [query, setQuery] = useState('')
   const [moduleFilter, setModuleFilter] = useState('all')
+  const [page, setPage] = useState(0)
   const filtered = auditRecords.filter((record) => {
     const matchesSearch = `${record.id} ${record.actor} ${record.action} ${record.module} ${record.reference}`.toLowerCase().includes(query.toLowerCase())
     const matchesModule = moduleFilter === 'all' || record.module === moduleFilter
 
     return matchesSearch && matchesModule
   })
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, pageCount - 1)
+  const paginated = filtered.slice(currentPage * pageSize, currentPage * pageSize + pageSize)
+  const pageStart = paginated.length ? currentPage * pageSize + 1 : 0
+  const pageEnd = currentPage * pageSize + paginated.length
 
   return (
     <>
@@ -41,9 +48,25 @@ export function AuditView() {
           <div className="table-filters">
             <label className="table-search">
               <Search />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search activity..." />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setPage(0)
+                }}
+                placeholder="Search activity..."
+              />
             </label>
-            <Select.Root value={moduleFilter} onValueChange={(nextValue) => nextValue && setModuleFilter(nextValue)} items={moduleOptions}>
+            <Select.Root
+              value={moduleFilter}
+              onValueChange={(nextValue) => {
+                if (nextValue) {
+                  setModuleFilter(nextValue)
+                  setPage(0)
+                }
+              }}
+              items={moduleOptions}
+            >
               <Select.Trigger className="filter-select-trigger" aria-label="Filter audit module">
                 <Select.Value />
                 <Select.Icon>
@@ -79,7 +102,7 @@ export function AuditView() {
           <span>TIME</span>
           <span>STATUS</span>
         </div>
-        {filtered.map((record) => (
+        {paginated.map((record) => (
           <div className="audit-row" key={record.id}>
             <span className="amber-text">{record.id}</span>
             <strong>{record.actor}</strong>
@@ -91,8 +114,11 @@ export function AuditView() {
           </div>
         ))}
         <div className="table-footer">
-          Showing {filtered.length ? 1 : 0}-{filtered.length} of {auditRecords.length} audit events
-          <span><button disabled>Prev</button><button>Next</button></span>
+          Showing {pageStart}-{pageEnd} of {filtered.length} audit events
+          <span>
+            <button disabled={currentPage === 0} onClick={() => setPage(Math.max(0, currentPage - 1))}>Prev</button>
+            <button disabled={currentPage >= pageCount - 1} onClick={() => setPage(Math.min(pageCount - 1, currentPage + 1))}>Next</button>
+          </span>
         </div>
       </Panel>
     </>

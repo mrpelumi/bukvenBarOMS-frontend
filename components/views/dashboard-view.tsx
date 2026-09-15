@@ -27,9 +27,15 @@ import { StatCard } from '@/components/ui/stat-card'
 import { ActionButton } from '@/components/ui/action-button'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { CompositionDonutChart, HorizontalMetricChart, ProfitHealthChart, RevenueCostTrendChart } from '@/components/ui/nivo-charts'
-import { auditRecords, orders, stockRows } from '@/lib/data'
-
-type DashboardPeriod = 'today' | 'week' | 'month' | 'custom'
+import type {
+  DashboardActionRequiredResponse,
+  DashboardInventoryHealthResponse,
+  DashboardMetricsResponse,
+  DashboardPeriod,
+} from '@/lib/api/dashboard'
+import type { SalesBatchResponse } from '@/lib/api/sales'
+import { useDashboardSummaryQuery } from '@/lib/query/dashboard'
+import { useSalesBatchesQuery } from '@/lib/query/sales'
 
 const periodOptions: Array<{ value: DashboardPeriod, label: string }> = [
   { value: 'today', label: 'Today' },
@@ -38,107 +44,35 @@ const periodOptions: Array<{ value: DashboardPeriod, label: string }> = [
   { value: 'custom', label: 'Custom Date' },
 ]
 
-const dashboardMetrics: Record<DashboardPeriod, {
-  revenue: number
-  salesCost: number
-  expenses: number
-  stockValue: number
-  procurementPending: number
-  stockReceived: number
-  stockSold: number
-  stockAdjusted: number
-}> = {
-  today: {
-    revenue: 12450000,
-    salesCost: 3760000,
-    expenses: 92500,
-    stockValue: 24800000,
-    procurementPending: 4820000,
-    stockReceived: 48,
-    stockSold: 36,
-    stockAdjusted: 6,
-  },
-  week: {
-    revenue: 48600000,
-    salesCost: 14200000,
-    expenses: 472000,
-    stockValue: 24800000,
-    procurementPending: 8455000,
-    stockReceived: 2450,
-    stockSold: 3180,
-    stockAdjusted: 118,
-  },
-  month: {
-    revenue: 184200000,
-    salesCost: 52600000,
-    expenses: 3120000,
-    stockValue: 24800000,
-    procurementPending: 12450000,
-    stockReceived: 8620,
-    stockSold: 12480,
-    stockAdjusted: 420,
-  },
-  custom: {
-    revenue: 1240000,
-    salesCost: 368000,
-    expenses: 92500,
-    stockValue: 24800000,
-    procurementPending: 845500,
-    stockReceived: 48,
-    stockSold: 12,
-    stockAdjusted: 6,
-  },
+const defaultDashboardMetrics: DashboardMetricsResponse = {
+  revenue: 0,
+  salesCost: 0,
+  grossProfit: 0,
+  expenses: 0,
+  netProfit: 0,
+  netMargin: 0,
+  stockValue: 0,
+  procurementPending: 0,
+  stockReceived: 0,
+  stockSold: 0,
+  stockAdjusted: 0,
 }
 
-const alertItems = [
-  {
-    title: 'Critical stock requires action',
-    detail: 'Beer, mixers, and fast-moving spirits are below reorder level.',
-    href: '/inventory',
-    action: 'Review Stock',
-    icon: Package,
-    danger: true,
-  },
-  {
-    title: 'Expenses awaiting approval',
-    detail: 'Submitted expense requests need manager approval before payment is recorded.',
-    href: '/expenses',
-    action: 'Open Expenses',
-    icon: ReceiptText,
-  },
-  {
-    title: 'Procurement orders pending',
-    detail: 'Open purchase orders are waiting for supplier follow-up or receiving.',
-    href: '/procurement',
-    action: 'View Orders',
-    icon: ClipboardList,
-  },
-]
+const defaultInventoryHealth: DashboardInventoryHealthResponse = {
+  stockAvailability: 0,
+  reorderRisk: 0,
+  procurementFulfillment: 0,
+  availableStockItems: 0,
+  totalStockItems: 0,
+  reorderRiskItems: 0,
+  receivedOrders: 0,
+  totalOrders: 0,
+}
 
-const movementSummary = [
-  { label: 'Received', key: 'stockReceived', className: 'profit' },
-  { label: 'Sold', key: 'stockSold', className: 'sales-cost' },
-  { label: 'Adjusted', key: 'stockAdjusted', className: 'expenses' },
-] as const
-
-const trendSplits: Record<DashboardPeriod, Array<{ label: string, weight: number }>> = {
-  today: [{ label: 'Today', weight: 1 }],
-  week: [
-    { label: 'Mon', weight: 0.12 },
-    { label: 'Tue', weight: 0.15 },
-    { label: 'Wed', weight: 0.13 },
-    { label: 'Thu', weight: 0.18 },
-    { label: 'Fri', weight: 0.17 },
-    { label: 'Sat', weight: 0.2 },
-    { label: 'Sun', weight: 0.05 },
-  ],
-  month: [
-    { label: 'Week 1', weight: 0.2 },
-    { label: 'Week 2', weight: 0.24 },
-    { label: 'Week 3', weight: 0.26 },
-    { label: 'Week 4', weight: 0.3 },
-  ],
-  custom: [{ label: 'Selected Date', weight: 1 }],
+const defaultActionRequired: DashboardActionRequiredResponse = {
+  criticalStockItems: 0,
+  pendingExpenseApprovals: 0,
+  pendingProcurementOrders: 0,
 }
 
 function money(value: number) {
@@ -153,49 +87,129 @@ function percent(value: number) {
   return `${value.toFixed(1)}%`
 }
 
-function toMillions(value: number) {
-  return Number((value / 1000000).toFixed(2))
+function todayInputDate() {
+  return new Date().toISOString().slice(0, 10)
 }
 
-function ratioPercentage(value: number, total: number) {
-  return total ? (value / total) * 100 : 0
+function chartMoney(value: number) {
+  const absoluteValue = Math.abs(value)
+
+  if (absoluteValue >= 1000000) {
+    return `₦${(value / 1000000).toLocaleString()}M`
+  }
+
+  return `₦${value.toLocaleString()}`
+}
+
+function recentSaleDate(batch: SalesBatchResponse) {
+  return batch.createdAt ? new Date(batch.createdAt) : null
+}
+
+function formatDateTime(batch: SalesBatchResponse) {
+  const parsed = recentSaleDate(batch)
+
+  if (!parsed || Number.isNaN(parsed.getTime())) {
+    return 'Not recorded'
+  }
+
+  return new Intl.DateTimeFormat('en-NG', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(parsed)
+}
+
+function itemCountLabel(batch: SalesBatchResponse) {
+  return `${batch.items.length} item${batch.items.length === 1 ? '' : 's'}`
+}
+
+function costBreakdownColor(label: string) {
+  switch (label) {
+    case 'Sales Cost':
+      return 'sales-cost' as const
+    case 'Expenses':
+      return 'expenses' as const
+    case 'Procurement':
+      return 'procurement' as const
+    default:
+      return 'stock' as const
+  }
+}
+
+function inventoryMovementColor(label: string) {
+  switch (label) {
+    case 'Received':
+      return 'profit' as const
+    case 'Sold':
+      return 'sales-cost' as const
+    case 'Adjusted':
+      return 'expenses' as const
+    default:
+      return 'stock' as const
+  }
 }
 
 export function DashboardView() {
   const [period, setPeriod] = useState<DashboardPeriod>('today')
-  const [customDate, setCustomDate] = useState('2026-08-30')
-  const metrics = dashboardMetrics[period]
-  const grossProfit = metrics.revenue - metrics.salesCost
-  const netProfit = grossProfit - metrics.expenses
-  const netMargin = metrics.revenue ? (netProfit / metrics.revenue) * 100 : 0
+  const [customDate, setCustomDate] = useState(todayInputDate)
+  const [salesPage, setSalesPage] = useState(0)
+  const dashboardSummaryQuery = useDashboardSummaryQuery(period, period === 'custom' ? customDate : undefined)
+  const salesBatchesQuery = useSalesBatchesQuery(salesPage)
+  const dashboardSummary = dashboardSummaryQuery.data
+  const metrics = dashboardSummary?.metrics ?? defaultDashboardMetrics
+  const inventoryHealth = dashboardSummary?.inventoryHealth ?? defaultInventoryHealth
+  const actionRequired = dashboardSummary?.actionRequired ?? defaultActionRequired
+  const salesBatchesPage = salesBatchesQuery.data
+  const recentSales = salesBatchesPage?.content ?? []
+  const grossProfit = metrics.grossProfit
+  const netProfit = metrics.netProfit
+  const netMargin = metrics.netMargin
   const periodLabel = period === 'custom'
     ? customDate
     : periodOptions.find((option) => option.value === period)?.label ?? 'Today'
-  const trendData = trendSplits[period].map((item) => ({
-    label: period === 'custom' ? customDate : item.label,
-    revenue: toMillions(metrics.revenue * item.weight),
-    salesCost: toMillions(metrics.salesCost * item.weight),
-  }))
-  const totalCost = metrics.salesCost + metrics.expenses + metrics.procurementPending
-  const costBreakdown = [
-    { id: 'salesCost', label: 'Sales Cost', value: metrics.salesCost, color: 'sales-cost' as const, note: 'COGS' },
-    { id: 'expenses', label: 'Expenses', value: metrics.expenses, color: 'expenses' as const, note: 'OPEX' },
-    { id: 'procurement', label: 'Procurement', value: metrics.procurementPending, color: 'procurement' as const, note: 'Open PO' },
-  ]
-  const movementData = movementSummary.map((item) => ({
-    label: item.label,
-    value: metrics[item.key],
-    color: item.className,
-  }))
-  const availableStockItems = stockRows.filter((item) => item.status === 'In Stock').length
-  const reorderRiskItems = stockRows.filter((item) => item.status === 'Low' || item.status === 'Critical').length
-  const receivedOrders = orders.filter((order) => order.status === 'RECEIVED').length
+  const trendData = dashboardSummary?.revenueCostTrendData ?? []
+  const costBreakdown = dashboardSummary?.costBreakdown.map((item) => ({
+    ...item,
+    id: item.label,
+    color: costBreakdownColor(item.label),
+  })) ?? []
+  const movementData = dashboardSummary?.inventoryMovementData.map((item) => ({
+    ...item,
+    color: inventoryMovementColor(item.label),
+  })) ?? []
   const inventoryHealthData = [
-    { label: 'Stock Availability', value: ratioPercentage(availableStockItems, stockRows.length), color: 'profit' as const },
-    { label: 'Reorder Risk', value: ratioPercentage(reorderRiskItems, stockRows.length), color: 'expenses' as const },
-    { label: 'Procurement Fulfillment', value: ratioPercentage(receivedOrders, orders.length), color: 'stock' as const },
+    { label: 'Stock Availability', value: inventoryHealth.stockAvailability, color: 'profit' as const },
+    { label: 'Reorder Risk', value: inventoryHealth.reorderRisk, color: 'expenses' as const },
+    { label: 'Procurement Fulfillment', value: inventoryHealth.procurementFulfillment, color: 'stock' as const },
   ]
-  const latestActivity = auditRecords.slice(0, 5)
+  const totalCost = costBreakdown.reduce((sum, item) => sum + item.value, 0)
+  const alertItems = [
+    {
+      title: 'Critical stock requires action',
+      detail: `${actionRequired.criticalStockItems.toLocaleString()} stock line${actionRequired.criticalStockItems === 1 ? '' : 's'} below healthy level.`,
+      href: '/inventory',
+      action: 'Review Stock',
+      icon: Package,
+      danger: actionRequired.criticalStockItems > 0,
+    },
+    {
+      title: 'Expenses awaiting approval',
+      detail: `${actionRequired.pendingExpenseApprovals.toLocaleString()} draft expense request${actionRequired.pendingExpenseApprovals === 1 ? '' : 's'} need approval.`,
+      href: '/expenses',
+      action: 'Open Expenses',
+      icon: ReceiptText,
+    },
+    {
+      title: 'Procurement orders pending',
+      detail: `${actionRequired.pendingProcurementOrders.toLocaleString()} purchase order${actionRequired.pendingProcurementOrders === 1 ? '' : 's'} pending approval.`,
+      href: '/procurement',
+      action: 'View Orders',
+      icon: ClipboardList,
+    },
+  ]
+  const actionRequiredCount =
+    actionRequired.criticalStockItems +
+    actionRequired.pendingExpenseApprovals +
+    actionRequired.pendingProcurementOrders
 
   return (
     <>
@@ -214,8 +228,8 @@ export function DashboardView() {
       />
       <div className="dashboard-control-bar">
         <div>
-          <span>Current Shift</span>
-          <strong>Evening Shift</strong>
+          <span>Reporting Period</span>
+          <strong>{periodLabel}</strong>
         </div>
         <div className="table-filters">
           <Select.Root<DashboardPeriod> value={period} onValueChange={(nextValue) => nextValue && setPeriod(nextValue)} items={periodOptions}>
@@ -259,8 +273,11 @@ export function DashboardView() {
         <StatCard title="Stock Value" value={money(metrics.stockValue)} detail="Current inventory on hand" tone="blue" icon={Package} />
       </div>
       <div className="dashboard-main-grid">
-        <Panel title="Action Required" icon={AlertTriangle} count={alertItems.length}>
+        <Panel title="Action Required" icon={AlertTriangle} count={actionRequiredCount}>
           <div className="alert-list">
+            {dashboardSummaryQuery.isError && (
+              <div className="table-empty">Dashboard action items could not be loaded. Please check the backend service and try again.</div>
+            )}
             {alertItems.map(({ title, detail, href, action, icon: Icon, danger }) => (
               <div className={`alert-row ${danger ? 'danger' : ''}`} key={title}>
                 <div className="alert-icon">
@@ -276,7 +293,15 @@ export function DashboardView() {
           </div>
         </Panel>
         <Panel title="Revenue vs Cost Trend" icon={BarChart3} actions={<span className="select-chip">{periodLabel}</span>}>
-          <RevenueCostTrendChart data={trendData} valueFormatter={(value) => `₦${value.toLocaleString()}M`} />
+          {dashboardSummaryQuery.isError && (
+            <div className="table-empty">Revenue trend could not be loaded. Please check the backend service and try again.</div>
+          )}
+          <RevenueCostTrendChart
+            className="dashboard-revenue-trend-chart-shell"
+            data={trendData}
+            valueFormatter={chartMoney}
+            showEmptyBaseline
+          />
         </Panel>
         <div className="dashboard-insight-row">
           <Panel title="Cost Breakdown" icon={ReceiptText}>
@@ -287,49 +312,59 @@ export function DashboardView() {
                   <div key={item.id}>
                     <span><i className={item.color} /> {item.label}</span>
                     <b>{money(item.value)}</b>
-                    <small>{totalCost ? percent((item.value / totalCost) * 100) : item.note}</small>
+                    <small>{percent(totalCost ? (item.value / totalCost) * 100 : 0)}</small>
                   </div>
                 ))}
               </div>
             </div>
           </Panel>
           <Panel title="Inventory Movement" icon={ArrowDownRight}>
-            <HorizontalMetricChart data={movementData} valueFormatter={(value) => value.toLocaleString()} />
+            <HorizontalMetricChart data={movementData} valueFormatter={(value) => value.toLocaleString()} showEmptyBaseline hideXAxis />
           </Panel>
           <Panel title="Inventory Health" icon={Package}>
             <div className="dashboard-mini-kpi">
               <span>Availability, reorder exposure, and purchase order progress</span>
               <strong>{percent(inventoryHealthData[0].value)}</strong>
               <ProfitHealthChart data={inventoryHealthData} valueFormatter={percent} />
-              <p>{availableStockItems} of {stockRows.length} stock lines are healthy, {reorderRiskItems} need reorder attention, and {receivedOrders} of {orders.length} purchase orders are received.</p>
+              <p>{inventoryHealth.availableStockItems} of {inventoryHealth.totalStockItems} stock lines are healthy, {inventoryHealth.reorderRiskItems} need reorder attention, and {inventoryHealth.receivedOrders} of {inventoryHealth.totalOrders} purchase orders are received.</p>
             </div>
           </Panel>
         </div>
-        <Panel title="Latest Activity" icon={ClipboardList} actions={<Link className="select-chip" href="/audit">Open Audit</Link>}>
-          <div className="dashboard-audit-table">
-            <div className="table-head audit-head">
-              <span>AUDIT ID</span>
-              <span>ACTOR</span>
-              <span>ACTION</span>
-              <span>MODULE</span>
-              <span>REFERENCE</span>
-              <span>TIME</span>
+        <Panel title="Recent Sales" icon={ShoppingCart} actions={<Link className="select-chip" href="/sales/transactions">View Transactions</Link>}>
+          <div className="dashboard-sales-table sales-recent-batches-table">
+            <div className="table-head recent-sales-head">
+              <span>BATCH NO.</span>
+              <span>ITEMS</span>
+              <span>CREATED</span>
+              <span>TOTAL</span>
               <span>STATUS</span>
             </div>
-            {latestActivity.map((record) => (
-              <div className="audit-row" key={record.id}>
-                <span className="amber-text">{record.id}</span>
-                <strong>{record.actor}</strong>
-                <span>{record.action}</span>
-                <span>{record.module}</span>
-                <span>{record.reference}</span>
-                <span>{record.time}</span>
-                <StatusBadge>{record.status}</StatusBadge>
+            {salesBatchesQuery.isLoading && (
+              <div className="table-empty">Loading sales batches...</div>
+            )}
+            {salesBatchesQuery.isError && (
+              <div className="table-empty">Sales batches could not be loaded. Please check the backend service and try again.</div>
+            )}
+            {!salesBatchesQuery.isLoading && !salesBatchesQuery.isError && recentSales.length === 0 && (
+              <div className="table-empty">No sales batches have been recorded yet.</div>
+            )}
+            {recentSales.map((batch) => (
+              <div className="recent-sale-row" key={batch.id}>
+                <Link className="table-record-link" href={`/sales/transactions/${encodeURIComponent(batch.batchNumber)}`}>
+                  {batch.batchNumber}
+                </Link>
+                <strong>{itemCountLabel(batch)}</strong>
+                <span>{formatDateTime(batch)}</span>
+                <strong>{money(batch.totalAmount)}</strong>
+                <StatusBadge>{batch.status}</StatusBadge>
               </div>
             ))}
             <div className="table-footer">
-              Showing 1-{latestActivity.length} of {auditRecords.length} audit events
-              <Link className="table-footer-link" href="/audit">View Audit Trail</Link>
+              Showing {salesBatchesPage && recentSales.length ? salesBatchesPage.page * salesBatchesPage.size + 1 : 0}-{salesBatchesPage ? salesBatchesPage.page * salesBatchesPage.size + recentSales.length : 0} of {salesBatchesPage?.totalElements ?? 0} recent sales
+              <span>
+                <button disabled={!salesBatchesPage || salesBatchesPage.first} onClick={() => setSalesPage(Math.max(0, salesPage - 1))}>Prev</button>
+                <button disabled={!salesBatchesPage || salesBatchesPage.last} onClick={() => setSalesPage(salesPage + 1)}>Next</button>
+              </span>
             </div>
           </div>
         </Panel>

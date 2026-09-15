@@ -10,62 +10,66 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { ActionButton } from '@/components/ui/action-button'
 import { InventoryMovementFormView } from '@/components/views/inventory-movement-form-view'
 import { HorizontalMetricChart, VerticalMetricChart } from '@/components/ui/nivo-charts'
-import { stockRows, movementRows, topMovingProducts } from '@/lib/data'
+import {
+  type InventoryKpiValuesResponse,
+  type InventoryOverviewMovementPeriod,
+  stockMovementDirectionOptions,
+  stockMovementDirectionStyles,
+  stockMovementTypeOptions,
+  stockMovementTypeStyles,
+  stockStatusOptions,
+  type StockMovementDirection,
+  type StockMovementType,
+  type StockStatus,
+} from '@/lib/api/inventory'
+import { productCategoryOptions, type ProductCategory } from '@/lib/api/products'
+import { useInventoryOverviewQuery, useStockItemsQuery, useStockMovementsQuery } from '@/lib/query/inventory'
 
 const tabs = ['Overview', 'Stock', 'Movements', 'Transfers', 'Adjustments']
-type MovementPeriod = '7-days' | '4-weeks' | '6-months'
-type StockCategoryFilter = 'all' | 'Beer' | 'Mixers' | 'Spirits' | 'Water'
-type StockStatusFilter = 'all' | 'Low' | 'Critical' | 'In Stock' | 'Out of Stock'
-type MovementTypeFilter = 'all' | 'Sale' | 'Purchase Receipt' | 'Transfer In' | 'Transfer Out' | 'Adjustment'
+type StockCategoryFilter = 'all' | ProductCategory
+type StockStatusFilter = 'all' | StockStatus
+type MovementTypeFilter = 'all' | StockMovementType
 type MovementLocationFilter = 'all' | 'Cold Storage' | 'Main Bar'
-type MovementDirectionFilter = 'all' | 'In' | 'Out'
+type MovementDirectionFilter = 'all' | StockMovementDirection
 
 const movementPeriods: Array<{
-  value: MovementPeriod
+  value: InventoryOverviewMovementPeriod
   label: string
-  bars: number[]
-  labels: string[]
 }> = [
   {
     value: '7-days',
     label: 'Last 7 days',
-    bars: [46, 64, 58, 82, 71, 92, 68],
-    labels: ['Aug 16', 'Aug 17', 'Aug 18', 'Aug 19', 'Aug 20', 'Aug 21', 'Aug 22'],
   },
   {
     value: '4-weeks',
     label: 'Last 4 weeks',
-    bars: [62, 74, 58, 88],
-    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
   },
   {
     value: '6-months',
     label: 'Last 6 months',
-    bars: [52, 66, 59, 78, 85, 70],
-    labels: ['Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug'],
   },
+]
+
+const defaultInventoryKpis: InventoryKpiValuesResponse = {
+  stockValue: 0,
+  unitsOnHand: 0,
+  lowStock: 0,
+  outOfStock: 0,
+  stockReceived: 0,
+  stockIssued: 0,
+}
+
+const stockStatusFilters: Array<{ value: StockStatusFilter, label: string }> = [
+  { value: 'all', label: 'All Statuses' },
+  ...stockStatusOptions.map((status) => ({ value: status, label: status })),
 ]
 const stockCategoryFilters: Array<{ value: StockCategoryFilter, label: string }> = [
   { value: 'all', label: 'All Categories' },
-  { value: 'Beer', label: 'Beer' },
-  { value: 'Mixers', label: 'Mixers' },
-  { value: 'Spirits', label: 'Spirits' },
-  { value: 'Water', label: 'Water' },
-]
-const stockStatusFilters: Array<{ value: StockStatusFilter, label: string }> = [
-  { value: 'all', label: 'All Statuses' },
-  { value: 'Low', label: 'Low' },
-  { value: 'Critical', label: 'Critical' },
-  { value: 'In Stock', label: 'In Stock' },
-  { value: 'Out of Stock', label: 'Out of Stock' },
+  ...productCategoryOptions.map((category) => ({ value: category, label: category })),
 ]
 const movementTypeFilters: Array<{ value: MovementTypeFilter, label: string }> = [
   { value: 'all', label: 'All Movements' },
-  { value: 'Sale', label: 'Sale' },
-  { value: 'Purchase Receipt', label: 'Purchase Receipt' },
-  { value: 'Transfer In', label: 'Transfer In' },
-  { value: 'Transfer Out', label: 'Transfer Out' },
-  { value: 'Adjustment', label: 'Adjustment' },
+  ...stockMovementTypeOptions.map((type) => ({ value: type, label: type })),
 ]
 const movementLocationFilters: Array<{ value: MovementLocationFilter, label: string }> = [
   { value: 'all', label: 'All Locations' },
@@ -74,8 +78,7 @@ const movementLocationFilters: Array<{ value: MovementLocationFilter, label: str
 ]
 const movementDirectionFilters: Array<{ value: MovementDirectionFilter, label: string }> = [
   { value: 'all', label: 'All Directions' },
-  { value: 'In', label: 'In' },
-  { value: 'Out', label: 'Out' },
+  ...stockMovementDirectionOptions.map((direction) => ({ value: direction, label: direction })),
 ]
 
 function movementDateInputValue(date: string) {
@@ -92,6 +95,42 @@ function movementDateInputValue(date: string) {
   return `${parsed.getFullYear()}-${month}-${day}`
 }
 
+function displaySkuSuffix(sku: string) {
+  return sku.split('-').at(-1) ?? sku
+}
+
+function adjustmentReasonLabel(reason: string) {
+  const normalizedReason = reason.trim().toLowerCase()
+
+  if (normalizedReason.startsWith('count variance')) {
+    return 'Count Variance'
+  }
+
+  if (normalizedReason.startsWith('expiry')) {
+    return 'Expiry'
+  }
+
+  if (normalizedReason.startsWith('loss')) {
+    return 'Loss'
+  }
+
+  if (normalizedReason.startsWith('damage')) {
+    return 'Damage'
+  }
+
+  return ''
+}
+
+function money(value: number) {
+  const absoluteValue = Math.abs(value)
+
+  if (absoluteValue >= 1_000_000) {
+    return `₦${(value / 1_000_000).toLocaleString()}M`
+  }
+
+  return `₦${value.toLocaleString()}`
+}
+
 export function InventoryView() {
   const [tab, setTab] = useState('Overview')
   const [query, setQuery] = useState('')
@@ -100,39 +139,42 @@ export function InventoryView() {
   const [movementLocation, setMovementLocation] = useState<MovementLocationFilter>('all')
   const [movementDirection, setMovementDirection] = useState<MovementDirectionFilter>('all')
   const [movementDate, setMovementDate] = useState('')
-  const [movementPage, setMovementPage] = useState(1)
-  const [movementPeriod, setMovementPeriod] = useState<MovementPeriod>('7-days')
+  const [movementPage, setMovementPage] = useState(0)
+  const [movementPeriod, setMovementPeriod] = useState<InventoryOverviewMovementPeriod>('7-days')
+  const [stockPage, setStockPage] = useState(0)
   const [stockCategory, setStockCategory] = useState<StockCategoryFilter>('all')
   const [stockStatus, setStockStatus] = useState<StockStatusFilter>('all')
-  const selectedMovementPeriod = movementPeriods.find((period) => period.value === movementPeriod) ?? movementPeriods[0]
-  const stockMovementData = selectedMovementPeriod.labels.map((label, index) => ({
-    label,
-    value: selectedMovementPeriod.bars[index],
-    color: index % 2 === 0 ? 'stock' as const : 'revenue' as const,
-  }))
-  const topMovingProductData = topMovingProducts.map((name, index) => ({
-    label: name,
-    value: 148 - index * 19,
-    color: index % 2 === 0 ? 'stock' as const : 'revenue' as const,
-  }))
-  const filtered = stockRows.filter((item) =>
+  const inventoryOverviewQuery = useInventoryOverviewQuery(movementPeriod)
+  const stockItemsQuery = useStockItemsQuery(stockPage)
+  const stockMovementsQuery = useStockMovementsQuery(movementPage)
+  const inventoryOverview = inventoryOverviewQuery.data
+  const inventoryKpis = inventoryOverview?.kpis ?? defaultInventoryKpis
+  const stockItemsPage = stockItemsQuery.data
+  const stockMovementsPage = stockMovementsQuery.data
+  const stockItems = stockItemsPage?.content ?? []
+  const stockMovements = stockMovementsPage?.content ?? []
+  const stockMovementData = inventoryOverview?.stockMovementData.map((point) => ({
+    ...point,
+    color: 'stock' as const,
+  })) ?? []
+  const topMovingProductData = inventoryOverview?.topMovingProductData.map((point) => ({
+    ...point,
+    color: 'stock' as const,
+  })) ?? []
+  const filtered = stockItems.filter((item) =>
     `${item.name} ${item.sku} ${item.location}`.toLowerCase().includes(query.toLowerCase()) &&
     (stockCategory === 'all' || item.category === stockCategory) &&
     (stockStatus === 'all' || item.status === stockStatus)
   )
-  const filteredMovements = movementRows.filter((row) =>
+  const filteredMovements = stockMovements.filter((row) =>
     row.product.toLowerCase().includes(movementQuery.toLowerCase()) &&
     (movementType === 'all' || row.type === movementType) &&
     (movementLocation === 'all' || row.location === movementLocation) &&
     (movementDirection === 'all' || row.direction === movementDirection) &&
     (!movementDate || movementDateInputValue(row.date) === movementDate)
   )
-  const movementPageSize = 10
-  const movementPageCount = Math.max(1, Math.ceil(filteredMovements.length / movementPageSize))
-  const currentMovementPage = Math.min(movementPage, movementPageCount)
-  const paginatedMovements = filteredMovements.slice((currentMovementPage - 1) * movementPageSize, currentMovementPage * movementPageSize)
-  const movementStart = filteredMovements.length ? (currentMovementPage - 1) * movementPageSize + 1 : 0
-  const movementEnd = Math.min(currentMovementPage * movementPageSize, filteredMovements.length)
+  const movementStart = stockMovementsPage && filteredMovements.length ? stockMovementsPage.page * stockMovementsPage.size + 1 : 0
+  const movementEnd = stockMovementsPage ? stockMovementsPage.page * stockMovementsPage.size + filteredMovements.length : 0
 
   return (
     <>
@@ -157,18 +199,21 @@ export function InventoryView() {
       {tab === 'Overview' ? (
         <>
           <div className="stats-grid inventory-overview-kpis">
-            <StatCard title="Stock Value" value="₦24.8M" detail="Estimated value on hand" tone="amber" icon={WalletCards} trend="up" />
-            <StatCard title="Units on Hand" value="4,280" detail="Physical quantity held" tone="blue" icon={Package} />
-            <StatCard title="Low Stock" value="18" detail="At or below reorder level" tone="red" icon={AlertTriangle} trend="down" />
-            <StatCard title="Out of Stock" value="6" detail="Products unavailable" tone="red" icon={Box} trend="down" />
-            <StatCard title="Stock Received" value="+2,450" detail="Units in period" tone="green" icon={Truck} trend="up" />
-            <StatCard title="Stock Issued" value="−3,180" detail="Units out in period" tone="blue" icon={ArrowDownRight} trend="down" />
+            <StatCard title="Stock Value" value={money(inventoryKpis.stockValue)} detail="Estimated value on hand" tone="amber" icon={WalletCards} trend="up" />
+            <StatCard title="Units on Hand" value={inventoryKpis.unitsOnHand.toLocaleString()} detail="Physical quantity held" tone="blue" icon={Package} />
+            <StatCard title="Low Stock" value={inventoryKpis.lowStock.toLocaleString()} detail="At or below reorder level" tone="red" icon={AlertTriangle} trend="down" />
+            <StatCard title="Out of Stock" value={inventoryKpis.outOfStock.toLocaleString()} detail="Products unavailable" tone="red" icon={Box} trend="down" />
+            <StatCard title="Stock Received" value={inventoryKpis.stockReceived.toLocaleString()} detail="Units in period" tone="green" icon={Truck} trend="up" />
+            <StatCard title="Stock Issued" value={inventoryKpis.stockIssued.toLocaleString()} detail="Units out in period" tone="blue" icon={ArrowDownRight} trend="down" />
           </div>
+          {inventoryOverviewQuery.isError && (
+            <div className="inventory-overview-error table-empty">Inventory overview could not be loaded. Please check the backend service and try again.</div>
+          )}
           <div className="inventory-chart-grid">
             <Panel
               title="Stock Movement Trend"
               selectChip={
-                <Select.Root<MovementPeriod>
+                <Select.Root<InventoryOverviewMovementPeriod>
                   value={movementPeriod}
                   onValueChange={(value) => value && setMovementPeriod(value)}
                   items={movementPeriods.map(({ value, label }) => ({ value, label }))}
@@ -198,11 +243,11 @@ export function InventoryView() {
                 </Select.Root>
               }
             >
-              <VerticalMetricChart data={stockMovementData} valueFormatter={(value) => value.toLocaleString()} />
+              <VerticalMetricChart data={stockMovementData} showEmptyBaseline valueFormatter={(value) => value.toLocaleString()} />
               <p className="card-explainer">Compares stock received vs issued to reveal whether consumption outpaces replenishment.</p>
             </Panel>
             <Panel title="Top Moving Products">
-              <HorizontalMetricChart data={topMovingProductData} valueFormatter={(value) => value.toLocaleString()} />
+              <HorizontalMetricChart data={topMovingProductData} showEmptyBaseline valueFormatter={(value) => value.toLocaleString()} />
             </Panel>
           </div>
         </>
@@ -211,12 +256,24 @@ export function InventoryView() {
           <div className="inventory-toolbar">
             <label className="table-search">
               <Search />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search product, SKU or barcode..." />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setStockPage(0)
+                }}
+                placeholder="Search product, SKU or barcode..."
+              />
             </label>
             <div className="table-filters">
               <Select.Root<StockCategoryFilter>
                 value={stockCategory}
-                onValueChange={(value) => value && setStockCategory(value)}
+                onValueChange={(value) => {
+                  if (value) {
+                    setStockCategory(value)
+                    setStockPage(0)
+                  }
+                }}
                 items={stockCategoryFilters}
               >
                 <Select.Trigger className="filter-select-trigger" aria-label="Filter stock by category">
@@ -244,7 +301,12 @@ export function InventoryView() {
               </Select.Root>
               <Select.Root<StockStatusFilter>
                 value={stockStatus}
-                onValueChange={(value) => value && setStockStatus(value)}
+                onValueChange={(value) => {
+                  if (value) {
+                    setStockStatus(value)
+                    setStockPage(0)
+                  }
+                }}
                 items={stockStatusFilters}
               >
                 <Select.Trigger className="filter-select-trigger" aria-label="Filter stock by status">
@@ -282,23 +344,35 @@ export function InventoryView() {
             <span>REORDER</span>
             <span>STATUS</span>
           </div>
+          {stockItemsQuery.isLoading && (
+            <div className="table-empty">Loading stock items...</div>
+          )}
+          {stockItemsQuery.isError && (
+            <div className="table-empty">Stock items could not be loaded.</div>
+          )}
+          {!stockItemsQuery.isLoading && !stockItemsQuery.isError && filtered.length === 0 && (
+            <div className="table-empty">No stock items match your filters.</div>
+          )}
           {filtered.map((item) => (
-            <div className="stock-row" key={item.sku}>
+            <div className="stock-row" key={item.id}>
               <div className="product">
                 <div className="product-icon"><GlassWater /></div>
-                <div><strong>{item.name}</strong><small>{item.sku}</small></div>
+                <div><strong>{item.name}</strong><small>{displaySkuSuffix(item.sku)}</small></div>
               </div>
               <span>{item.location}</span>
               <strong>{item.onHand}</strong>
               <span>{item.reserved}</span>
-              <strong>{item.onHand - item.reserved}</strong>
+              <strong>{item.available}</strong>
               <span>{item.reorder}</span>
               <StatusBadge>{item.status}</StatusBadge>
             </div>
           ))}
           <div className="table-footer">
-            Showing 1–{filtered.length} of 128 stock records
-            <span><button disabled>Prev</button><button>Next</button></span>
+            Showing {stockItemsPage && filtered.length ? stockItemsPage.page * stockItemsPage.size + 1 : 0}-{stockItemsPage ? stockItemsPage.page * stockItemsPage.size + filtered.length : 0} of {stockItemsPage?.totalElements ?? 0} stock records
+            <span>
+              <button disabled={!stockItemsPage || stockItemsPage.first} onClick={() => setStockPage(Math.max(0, stockPage - 1))}>Prev</button>
+              <button disabled={!stockItemsPage || stockItemsPage.last} onClick={() => setStockPage(stockPage + 1)}>Next</button>
+            </span>
           </div>
         </Panel>
       ) : tab === 'Movements' ? (
@@ -313,14 +387,14 @@ export function InventoryView() {
                 <Search />
                 <input
                   value={movementQuery}
-                  onChange={(event) => { setMovementQuery(event.target.value); setMovementPage(1) }}
+                  onChange={(event) => { setMovementQuery(event.target.value); setMovementPage(0) }}
                   placeholder="Search product..."
                 />
               </label>
               <div className="table-filters">
                 <Select.Root<MovementTypeFilter>
                   value={movementType}
-                  onValueChange={(value) => { if (value) { setMovementType(value); setMovementPage(1) } }}
+                  onValueChange={(value) => { if (value) { setMovementType(value); setMovementPage(0) } }}
                   items={movementTypeFilters}
                 >
                   <Select.Trigger className="filter-select-trigger" aria-label="Filter movements by movement type">
@@ -344,7 +418,7 @@ export function InventoryView() {
                 </Select.Root>
                 <Select.Root<MovementLocationFilter>
                   value={movementLocation}
-                  onValueChange={(value) => { if (value) { setMovementLocation(value); setMovementPage(1) } }}
+                  onValueChange={(value) => { if (value) { setMovementLocation(value); setMovementPage(0) } }}
                   items={movementLocationFilters}
                 >
                   <Select.Trigger className="filter-select-trigger" aria-label="Filter movements by location">
@@ -368,7 +442,7 @@ export function InventoryView() {
                 </Select.Root>
                 <Select.Root<MovementDirectionFilter>
                   value={movementDirection}
-                  onValueChange={(value) => { if (value) { setMovementDirection(value); setMovementPage(1) } }}
+                  onValueChange={(value) => { if (value) { setMovementDirection(value); setMovementPage(0) } }}
                   items={movementDirectionFilters}
                 >
                   <Select.Trigger className="filter-select-trigger" aria-label="Filter movements by direction">
@@ -395,7 +469,7 @@ export function InventoryView() {
                     aria-label="Filter movements by date"
                     type="date"
                     value={movementDate}
-                    onChange={(event) => { setMovementDate(event.target.value); setMovementPage(1) }}
+                    onChange={(event) => { setMovementDate(event.target.value); setMovementPage(0) }}
                   />
                 </label>
               </div>
@@ -411,24 +485,48 @@ export function InventoryView() {
                 <span>REFERENCE</span>
                 <span>USER</span>
               </div>
-              {paginatedMovements.map((row) => (
-                <div className="movement-row" key={`${row.reference}-${row.location}-${row.quantity}`}>
-                  <span>{row.date}</span>
-                  <strong>{row.product}</strong>
-                  <span>{row.location}</span>
-                  <StatusBadge>{row.type}</StatusBadge>
-                  <StatusBadge>{row.direction}</StatusBadge>
-                  <b className={row.quantity.startsWith('-') ? 'red-text' : 'green-text'}>{row.quantity}</b>
-                  <span className="amber-text">{row.reference}</span>
-                  <span>{row.user}</span>
-                </div>
+              {stockMovementsQuery.isLoading && (
+                <div className="table-empty">Loading stock movements...</div>
+              )}
+              {stockMovementsQuery.isError && (
+                <div className="table-empty">Stock movements could not be loaded.</div>
+              )}
+              {!stockMovementsQuery.isLoading && !stockMovementsQuery.isError && filteredMovements.length === 0 && (
+                <div className="table-empty">No stock movements match your filters.</div>
+              )}
+              {filteredMovements.map((row) => (
+                (() => {
+                  const reasonLabel = row.type === 'Adjustment' ? adjustmentReasonLabel(row.reason) : ''
+
+                  return (
+                    <div className="movement-row" key={row.id}>
+                      <span>{row.date}</span>
+                      <strong>{row.product}</strong>
+                      <span>{row.location}</span>
+                      <span className="movement-type-cell">
+                        <span className="movement-status-badge" style={stockMovementTypeStyles[row.type]}>
+                          {row.type}
+                        </span>
+                        {reasonLabel && (
+                          <small className="movement-reason-chip">{reasonLabel}</small>
+                        )}
+                      </span>
+                      <span className="movement-status-badge" style={stockMovementDirectionStyles[row.direction]}>
+                        {row.direction}
+                      </span>
+                      <b className={row.quantity.startsWith('-') ? 'red-text' : 'green-text'}>{row.quantity}</b>
+                      <span className="amber-text">{row.reference}</span>
+                      <span>{row.user}</span>
+                    </div>
+                  )
+                })()
               ))}
             </div>
             <div className="table-footer">
-              Showing {movementStart}-{movementEnd} of {filteredMovements.length} movements
+              Showing {movementStart}-{movementEnd} of {stockMovementsPage?.totalElements ?? 0} movements
               <span>
-                <button disabled={currentMovementPage === 1} onClick={() => setMovementPage(Math.max(1, currentMovementPage - 1))}>Prev</button>
-                <button disabled={currentMovementPage === movementPageCount} onClick={() => setMovementPage(Math.min(movementPageCount, currentMovementPage + 1))}>Next</button>
+                <button disabled={!stockMovementsPage || stockMovementsPage.first} onClick={() => setMovementPage(Math.max(0, movementPage - 1))}>Prev</button>
+                <button disabled={!stockMovementsPage || stockMovementsPage.last} onClick={() => setMovementPage(movementPage + 1)}>Next</button>
               </span>
             </div>
             <p className="card-explainer">Movements are generated automatically when procurement is received, transfers are completed, sales are finalized, or adjustments are approved.</p>

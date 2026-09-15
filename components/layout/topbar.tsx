@@ -1,6 +1,7 @@
 'use client'
 
-import { Bell, Menu, Settings, UserRound } from 'lucide-react'
+import Link from 'next/link'
+import { Bell, LogOut, Menu, Settings, UserRound } from 'lucide-react'
 
 type Props = {
   onOpenMenu: () => void
@@ -21,6 +22,9 @@ export function Topbar({ onOpenMenu }: Props) {
         <button className="icon-button" aria-label="Settings">
           <Settings />
         </button>
+        <Link className="icon-button" href="/api/auth/logout" aria-label="Sign out">
+          <LogOut />
+        </Link>
         <div className="avatar">
           <UserRound />
         </div>

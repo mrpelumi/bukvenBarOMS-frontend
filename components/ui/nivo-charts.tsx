@@ -13,8 +13,10 @@ const chartColors = {
   procurement: '#d97706',
   stock: '#1d4ed8',
   spirits: '#2563eb',
+  beer: '#b7791f',
   champagne: '#c93d44',
   wine: '#4338ca',
+  cocktails: '#db2777',
   mixers: '#036985',
 }
 
@@ -58,7 +60,7 @@ const chartTheme = {
       boxShadow: 'none',
       fontSize: 12,
       fontWeight: 700,
-      pointerEvents: 'none',
+      pointerEvents: 'none' as const,
       padding: 0,
     },
   },
@@ -99,11 +101,26 @@ function formatNumericValue(value: number | string, formatter?: ChartValueFormat
   return value
 }
 
-export function RevenueCostTrendChart({ data, valueFormatter }: { data: TrendPoint[], valueFormatter: ChartValueFormatter }) {
+export function RevenueCostTrendChart({
+  data,
+  valueFormatter,
+  showEmptyBaseline = false,
+  className = '',
+}: {
+  data: TrendPoint[]
+  valueFormatter: ChartValueFormatter
+  showEmptyBaseline?: boolean
+  className?: string
+}) {
+  const hasData = data.length > 0
+  const chartData = hasData || !showEmptyBaseline
+    ? data
+    : [{ label: '', revenue: 0, salesCost: 0 }]
+
   return (
-    <div className="nivo-chart-shell nivo-chart-shell-tall">
+    <div className={`nivo-chart-shell nivo-chart-shell-tall${className ? ` ${className}` : ''}`}>
       <ResponsiveBar
-        data={data}
+        data={chartData}
         keys={['revenue', 'salesCost']}
         indexBy="label"
         groupMode="grouped"
@@ -121,6 +138,7 @@ export function RevenueCostTrendChart({ data, valueFormatter }: { data: TrendPoi
         axisBottom={{
           tickSize: 0,
           tickPadding: 12,
+          format: (value) => hasData ? String(value) : '',
         }}
         axisLeft={{
           tickSize: 0,
@@ -150,15 +168,30 @@ export function RevenueCostTrendChart({ data, valueFormatter }: { data: TrendPoi
   )
 }
 
-export function HorizontalMetricChart({ data, valueFormatter }: { data: MetricPoint[], valueFormatter: ChartValueFormatter }) {
+export function HorizontalMetricChart({
+  data,
+  valueFormatter,
+  showEmptyBaseline = false,
+  hideXAxis = false,
+}: {
+  data: MetricPoint[]
+  valueFormatter: ChartValueFormatter
+  showEmptyBaseline?: boolean
+  hideXAxis?: boolean
+}) {
+  const hasData = data.length > 0
+  const chartData = hasData || !showEmptyBaseline
+    ? data
+    : [{ label: '', value: 0, color: 'stock' as const }]
+
   return (
     <div className="nivo-chart-shell nivo-chart-shell-medium horizontal-metric-chart-shell">
       <ResponsiveBar
-        data={data}
+        data={chartData}
         keys={['value']}
         indexBy="label"
         layout="horizontal"
-        margin={{ top: 18, right: 76, bottom: 34, left: 104 }}
+        margin={{ top: 18, right: 76, bottom: hideXAxis ? 16 : 34, left: 104 }}
         padding={0.42}
         borderRadius={8}
         colors={({ data }) => chartColors[(data as MetricPoint).color]}
@@ -166,13 +199,13 @@ export function HorizontalMetricChart({ data, valueFormatter }: { data: MetricPo
         theme={chartTheme}
         enableGridX
         enableGridY={false}
-        enableLabel
+        enableLabel={hasData}
         label={(bar) => valueFormatter(Number(bar.value))}
         labelSkipWidth={46}
         labelTextColor="#ffffff"
         axisTop={null}
         axisRight={null}
-        axisBottom={{
+        axisBottom={hideXAxis ? null : {
           tickSize: 0,
           tickPadding: 10,
           format: (value) => valueFormatter(Number(value)),
@@ -180,6 +213,7 @@ export function HorizontalMetricChart({ data, valueFormatter }: { data: MetricPo
         axisLeft={{
           tickSize: 0,
           tickPadding: 12,
+          format: (value) => hasData ? String(value) : '',
         }}
         tooltip={({ data }) => (
           <div className="nivo-tooltip">
@@ -192,30 +226,52 @@ export function HorizontalMetricChart({ data, valueFormatter }: { data: MetricPo
   )
 }
 
-export function VerticalMetricChart({ data, valueFormatter }: { data: MetricPoint[], valueFormatter: ChartValueFormatter }) {
+export function VerticalMetricChart({
+  data,
+  valueFormatter,
+  className = '',
+  showEmptyBaseline = false,
+  spacious = false,
+}: {
+  data: MetricPoint[]
+  valueFormatter: ChartValueFormatter
+  className?: string
+  showEmptyBaseline?: boolean
+  spacious?: boolean
+}) {
+  const hasData = data.length > 0
+  const chartData = hasData || !showEmptyBaseline
+    ? data
+    : [{ label: '', value: 0, color: 'revenue' as const }]
+
   return (
-    <div className="nivo-chart-shell nivo-chart-shell-tall">
+    <div className={`nivo-chart-shell nivo-chart-shell-tall${className ? ` ${className}` : ''}`}>
       <ResponsiveBar
-        data={data}
+        data={chartData}
         keys={['value']}
         indexBy="label"
-        margin={{ top: 18, right: 18, bottom: 44, left: 54 }}
+        margin={spacious
+          ? { top: 24, right: 24, bottom: 48, left: 72 }
+          : { top: 18, right: 18, bottom: 44, left: 54 }
+        }
         padding={0.34}
         borderRadius={6}
         colors={({ data }) => chartColors[(data as MetricPoint).color]}
         valueFormat={(value) => valueFormatter(value)}
         theme={chartTheme}
         enableGridX={false}
+        enableGridY
         enableLabel={false}
         axisTop={null}
         axisRight={null}
         axisBottom={{
           tickSize: 0,
           tickPadding: 12,
+          format: (value) => hasData ? String(value) : '',
         }}
         axisLeft={{
           tickSize: 0,
-          tickPadding: 10,
+          tickPadding: spacious ? 14 : 10,
           format: (value) => valueFormatter(Number(value)),
         }}
         tooltip={({ data }) => (
@@ -267,7 +323,9 @@ export function ProfitHealthChart({ data, valueFormatter }: { data: ProfitHealth
           data-tone={item.color}
         >
           <ProgressLabel>{item.label}</ProgressLabel>
-          <ProgressValue>{valueFormatter(item.value)}</ProgressValue>
+          <ProgressValue>
+            {() => valueFormatter(item.value)}
+          </ProgressValue>
         </Progress>
       ))}
     </div>

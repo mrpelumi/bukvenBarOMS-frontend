@@ -1,24 +1,158 @@
 'use client'
 
-import { useState } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
+import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
+import { createPortal } from 'react-dom'
 import { Plus, Search } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { Panel } from '@/components/ui/panel'
 import { ActionButton } from '@/components/ui/action-button'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { products, productImage } from '@/lib/data'
+import {
+  productCategoryOptions,
+  type ProductCategory,
+  type ProductResponse,
+} from '@/lib/api/products'
+import { useProductsQuery, useUpdateProductStatusMutation } from '@/lib/query/products'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+
+function money(value: number) {
+  return new Intl.NumberFormat('en-NG', {
+    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+  }).format(value)
+}
+
+function productStatus(product: ProductResponse) {
+  return product.active ? 'Active' : 'Disabled'
+}
+
+function productDisplayId(sku: string) {
+  return sku.split('-').at(-1) ?? sku
+}
+
+function categoryBadgeStyle(color: string): CSSProperties {
+  const categoryColor = color || '#2563EB'
+
+  return {
+    color: categoryColor,
+    backgroundColor: `${categoryColor}14`,
+    borderColor: `${categoryColor}40`,
+  }
+}
+
+type CategoryFilter = ProductCategory | 'all'
+type StatusFilter = `${ProductResponse['active']}` | 'all'
+type StatusFeedback = {
+  tone: 'success' | 'failure'
+  title: string
+  message: string
+} | null
+
+function categoryFilterLabel(value: CategoryFilter) {
+  return value === 'all' ? 'All Categories' : value
+}
+
+function statusFilterLabel(value: StatusFilter) {
+  if (value === 'all') {
+    return 'All Statuses'
+  }
+
+  return value === 'true' ? 'Active' : 'Disabled'
+}
 
 export function ProductsView() {
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('All Categories')
-  const [status, setStatus] = useState('All Statuses')
+  const [category, setCategory] = useState<CategoryFilter>('all')
+  const [status, setStatus] = useState<StatusFilter>('all')
   const [menu, setMenu] = useState<string | null>(null)
+  const [page, setPage] = useState(0)
+  const [menuPosition, setMenuPosition] = useState<CSSProperties | null>(null)
+  const [statusFeedback, setStatusFeedback] = useState<StatusFeedback>(null)
+  const productsQuery = useProductsQuery(page)
+  const updateProductStatusMutation = useUpdateProductStatusMutation({
+    onSuccess: (product) => {
+      setMenu(null)
+      setMenuPosition(null)
+      setStatusFeedback({
+        tone: 'success',
+        title: 'Product Status Updated',
+        message: `${product.name} has been ${product.active ? 'enabled' : 'disabled'} successfully.`,
+      })
+    },
+    onError: (_error, variables) => {
+      setStatusFeedback({
+        tone: 'failure',
+        title: 'Status Update Failed',
+        message: `We could not ${variables.active ? 'enable' : 'disable'} this product right now. Please try again.`,
+      })
+    },
+  })
+  const productsPage = productsQuery.data
+  const products = productsPage?.content ?? []
+
+  useEffect(() => {
+    if (!menu) {
+      return
+    }
+
+    function closeMenu() {
+      setMenu(null)
+      setMenuPosition(null)
+    }
+
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        closeMenu()
+      }
+    }
+
+    window.addEventListener('resize', closeMenu)
+    window.addEventListener('scroll', closeMenu, true)
+    window.addEventListener('keydown', closeOnEscape)
+
+    return () => {
+      window.removeEventListener('resize', closeMenu)
+      window.removeEventListener('scroll', closeMenu, true)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [menu])
+
+  function toggleActionMenu(productId: string, target: HTMLElement) {
+    if (menu === productId) {
+      setMenu(null)
+      setMenuPosition(null)
+      return
+    }
+
+    const rect = target.getBoundingClientRect()
+    const menuWidth = 190
+
+    setMenu(productId)
+    setMenuPosition({
+      position: 'fixed',
+      top: rect.bottom + 6,
+      left: Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)),
+      zIndex: 1000,
+    })
+  }
+
+  function updateProductStatus(sku: string, active: boolean) {
+    updateProductStatusMutation.mutate({ sku, active })
+  }
 
   const filtered = products.filter((product) =>
-    (category === 'All Categories' || product.category === category) &&
-    (status === 'All Statuses' || product.status === status) &&
-    `${product.name} ${product.category}`.toLowerCase().includes(query.toLowerCase())
+    (category === 'all' || product.category === category) &&
+    (status === 'all' || product.active === (status === 'true')) &&
+    `${product.name} ${product.category} ${product.sku}`.toLowerCase().includes(query.toLowerCase())
   )
 
   return (
@@ -34,26 +168,47 @@ export function ProductsView() {
           <div className="inventory-toolbar">
             <label className="table-search">
               <Search />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter products..." />
+              <input value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} placeholder="Filter products..." />
             </label>
-            <label className="catalog-filter">
-              Category:
-              <select value={category} onChange={(e) => setCategory(e.target.value)}>
-                <option>All Categories</option>
-                <option>Spirits</option>
-                <option>Champagne</option>
-                <option>Wine</option>
-                <option>Mixers</option>
-              </select>
-            </label>
-            <label className="catalog-filter">
-              Status:
-              <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option>All Statuses</option>
-                <option>Active</option>
-                <option>Disabled</option>
-              </select>
-            </label>
+            <div className="catalog-filters">
+              <label className="catalog-filter">
+                Category:
+                <Select<CategoryFilter>
+                  value={category}
+                  onValueChange={(value) => { setCategory(value ?? 'all'); setPage(0) }}
+                  itemToStringLabel={categoryFilterLabel}
+                >
+                  <SelectTrigger aria-label="Filter products by category">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {productCategoryOptions.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="catalog-filter">
+                Status:
+                <Select<StatusFilter>
+                  value={status}
+                  onValueChange={(value) => { setStatus(value ?? 'all'); setPage(0) }}
+                  itemToStringLabel={statusFilterLabel}
+                >
+                  <SelectTrigger aria-label="Filter products by status">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="true">Active</SelectItem>
+                    <SelectItem value="false">Disabled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+            </div>
           </div>
           <div className="table-head product-head">
             <span>IMAGE</span>
@@ -65,49 +220,90 @@ export function ProductsView() {
             <span>STATUS</span>
             <span>ACTIONS</span>
           </div>
-          {filtered.map((product) => (
+          {productsQuery.isLoading && (
+            <div className="table-empty">Loading products...</div>
+          )}
+          {productsQuery.isError && (
+            <div className="table-empty">
+              Products could not be loaded. Please check the backend service and try again.
+            </div>
+          )}
+          {productsQuery.isSuccess && filtered.length === 0 && (
+            <div className="table-empty">No products match the current filters.</div>
+          )}
+          {productsQuery.isSuccess && filtered.map((product) => (
             <div className="product-row" key={product.id}>
-              <Link className="row-click" href="/products/PRD-1042">
+              <Link className="row-click" href={`/products/${encodeURIComponent(product.sku)}`}>
                 <div className="catalog-thumb">
-                  <img src={productImage} alt="BUVEN product" />
+                  <img src={product.productImageUrl} alt={product.name} />
                 </div>
-                <span>{product.id}</span>
+                <span>{productDisplayId(product.sku)}</span>
                 <strong>{product.name}</strong>
-                <span className={`category-badge category-${product.category.toLowerCase().replaceAll(' ', '-')}`}>
+                <span className="category-badge" style={categoryBadgeStyle(product.categoryColor)}>
                   {product.category}
                 </span>
-                <span>{product.cost}</span>
-                <strong className="amber-text">{product.selling}</strong>
-                <StatusBadge>{product.status}</StatusBadge>
+                <span>{money(product.costPrice)}</span>
+                <strong className="amber-text">{money(product.sellingPrice)}</strong>
+                <StatusBadge>{productStatus(product)}</StatusBadge>
               </Link>
               <div className="action-menu-wrap">
                 <button
                   className="more product-more"
                   aria-label={`Actions for ${product.name}`}
-                  onClick={() => setMenu(menu === product.id ? null : product.id)}
+                  onClick={(event) => toggleActionMenu(product.id, event.currentTarget)}
                 >
                   •••
                 </button>
-                {menu === product.id && (
-                  <div className="product-action-menu" role="menu" aria-label={`Actions for ${product.name}`}>
-                    <Link href="/products/PRD-1042" role="menuitem">View Details</Link>
-                    <Link href="/products/PRD-1042" role="menuitem">Edit Product</Link>
+                {menu === product.id && menuPosition && typeof document !== 'undefined' && createPortal(
+                  <div className="product-action-menu" style={menuPosition} role="menu" aria-label={`Actions for ${product.name}`}>
+                    <Link href={`/products/${encodeURIComponent(product.sku)}`} role="menuitem">View Details</Link>
+                    <Link href={`/products/${encodeURIComponent(product.sku)}/edit`} role="menuitem">Edit Product</Link>
                     <label className="menu-switch-row" role="menuitem">
-                      <span>Disable Product</span>
-                      <input className="switch-input" type="checkbox" aria-label={`Disable ${product.name}`} />
+                      <span>{product.active ? 'Disable Product' : 'Enable Product'}</span>
+                      <input
+                        className="switch-input"
+                        type="checkbox"
+                        aria-label={`${product.active ? 'Disable' : 'Enable'} ${product.name}`}
+                        checked={product.active}
+                        disabled={
+                          updateProductStatusMutation.isPending &&
+                          updateProductStatusMutation.variables?.sku === product.sku
+                        }
+                        onChange={(event) => updateProductStatus(product.sku, event.currentTarget.checked)}
+                      />
                       <span className="menu-switch" />
                     </label>
-                  </div>
+                  </div>,
+                  document.body
                 )}
               </div>
             </div>
           ))}
           <div className="table-footer">
-            Showing 1–{filtered.length} of 128 items
-            <span><button disabled>Prev</button><button>Next</button></span>
+            Showing {productsPage && filtered.length ? productsPage.page * productsPage.size + 1 : 0}-{productsPage ? productsPage.page * productsPage.size + filtered.length : 0} of {productsPage?.totalElements ?? 0} items
+            <span>
+              <button disabled={!productsPage || productsPage.first} onClick={() => setPage(Math.max(0, page - 1))}>Prev</button>
+              <button disabled={!productsPage || productsPage.last} onClick={() => setPage(page + 1)}>Next</button>
+            </span>
           </div>
         </div>
       </Panel>
+      <Dialog.Root open={Boolean(statusFeedback)} onOpenChange={(open) => { if (!open) setStatusFeedback(null) }}>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="modal-backdrop">
+            <Dialog.Popup className="success-modal">
+              <div className={statusFeedback?.tone === 'success' ? 'success-icon' : 'failure-icon'}>
+                {statusFeedback?.tone === 'success' ? '✓' : 'X'}
+              </div>
+              <Dialog.Title>{statusFeedback?.title}</Dialog.Title>
+              <Dialog.Description>{statusFeedback?.message}</Dialog.Description>
+              <Dialog.Close className="action-button" type="button">
+                OK
+              </Dialog.Close>
+            </Dialog.Popup>
+          </Dialog.Backdrop>
+        </Dialog.Portal>
+      </Dialog.Root>
     </>
   )
 }

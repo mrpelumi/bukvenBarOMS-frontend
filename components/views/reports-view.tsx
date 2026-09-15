@@ -8,8 +8,8 @@ import { Panel } from '@/components/ui/panel'
 import { StatCard } from '@/components/ui/stat-card'
 import { ActionButton } from '@/components/ui/action-button'
 import { CompositionDonutChart, HorizontalMetricChart, ProfitHealthChart } from '@/components/ui/nivo-charts'
-
-type ReportPeriod = 'month' | 'six-months' | 'date' | 'year' | 'week'
+import type { ReportMetricsResponse, ReportPeriod } from '@/lib/api/reports'
+import { useReportSummaryQuery } from '@/lib/query/reports'
 
 const periodOptions: Array<{ value: ReportPeriod, label: string }> = [
   { value: 'month', label: 'This Month' },
@@ -19,18 +19,16 @@ const periodOptions: Array<{ value: ReportPeriod, label: string }> = [
   { value: 'week', label: 'This Week' },
 ]
 
-const reportMetrics: Record<ReportPeriod, {
-  revenue: number
-  salesCost: number
-  expensesCost: number
-  procurementCost: number
-  stockValue: number
-}> = {
-  month: { revenue: 18420000, salesCost: 5260000, expensesCost: 3120000, procurementCost: 12450000, stockValue: 24800000 },
-  'six-months': { revenue: 98240000, salesCost: 29480000, expensesCost: 17860000, procurementCost: 68200000, stockValue: 24800000 },
-  date: { revenue: 1240000, salesCost: 368000, expensesCost: 92500, procurementCost: 845500, stockValue: 24800000 },
-  year: { revenue: 228900000, salesCost: 68250000, expensesCost: 43800000, procurementCost: 146300000, stockValue: 24800000 },
-  week: { revenue: 4860000, salesCost: 1420000, expensesCost: 472000, procurementCost: 4820000, stockValue: 24800000 },
+const defaultReportMetrics: ReportMetricsResponse = {
+  revenue: 0,
+  salesCost: 0,
+  expensesCost: 0,
+  procurementCost: 0,
+  stockValue: 0,
+  grossProfit: 0,
+  netProfit: 0,
+  grossMargin: 0,
+  netMargin: 0,
 }
 
 function money(value: number) {
@@ -45,33 +43,69 @@ function percent(value: number) {
   return `${value.toFixed(1)}%`
 }
 
+function todayInputDate() {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function revenueCostColor(label: string) {
+  switch (label) {
+    case 'Revenue':
+      return 'revenue' as const
+    case 'Sales Cost':
+      return 'sales-cost' as const
+    case 'Expenses':
+      return 'expenses' as const
+    case 'Profit':
+      return 'profit' as const
+    default:
+      return 'stock' as const
+  }
+}
+
+function costCompositionColor(id: string) {
+  switch (id) {
+    case 'procurement':
+      return 'procurement' as const
+    case 'salesCost':
+      return 'sales-cost' as const
+    case 'expenses':
+      return 'expenses' as const
+    default:
+      return 'stock' as const
+  }
+}
+
+function healthColor(label: string, netProfit: number) {
+  if (label === 'Net Margin' && netProfit < 0) {
+    return 'expenses' as const
+  }
+
+  return label === 'Stock Coverage' ? 'stock' as const : 'profit' as const
+}
+
 export function ReportsView() {
   const [period, setPeriod] = useState<ReportPeriod>('month')
-  const [selectedDate, setSelectedDate] = useState('2026-08-30')
-  const metrics = reportMetrics[period]
-  const grossProfit = metrics.revenue - metrics.salesCost
-  const netProfit = metrics.revenue - metrics.salesCost - metrics.expensesCost
-  const grossMargin = metrics.revenue ? (grossProfit / metrics.revenue) * 100 : 0
-  const netMargin = metrics.revenue ? (netProfit / metrics.revenue) * 100 : 0
+  const [selectedDate, setSelectedDate] = useState(todayInputDate)
+  const reportSummaryQuery = useReportSummaryQuery(period, period === 'date' ? selectedDate : undefined)
+  const reportSummary = reportSummaryQuery.data
+  const metrics = reportSummary?.metrics ?? defaultReportMetrics
+  const grossProfit = metrics.grossProfit
+  const netProfit = metrics.netProfit
   const profitTone = netProfit >= 0 ? 'green' as const : 'red' as const
   const profitLabel = netProfit >= 0 ? 'Profit' : 'Loss'
-  const revenueCostBars = [
-    { label: 'Revenue', value: metrics.revenue, color: 'revenue' as const },
-    { label: 'Sales Cost', value: metrics.salesCost, color: 'sales-cost' as const },
-    { label: 'Expenses', value: metrics.expensesCost, color: 'expenses' as const },
-    { label: 'Profit', value: Math.max(netProfit, 0), color: 'profit' as const },
-  ]
-  const costBreakdown = [
-    { id: 'procurement', label: 'Procurement Cost', value: metrics.procurementCost, color: 'procurement' as const },
-    { id: 'salesCost', label: 'Sales Cost', value: metrics.salesCost, color: 'sales-cost' as const },
-    { id: 'expenses', label: 'Expenses Cost', value: metrics.expensesCost, color: 'expenses' as const },
-  ]
+  const revenueCostBars = reportSummary?.revenueCostData.map((item) => ({
+    ...item,
+    color: revenueCostColor(item.label),
+  })) ?? []
+  const costBreakdown = reportSummary?.costBreakdown.map((item) => ({
+    ...item,
+    color: costCompositionColor(item.id),
+  })) ?? []
   const totalCost = costBreakdown.reduce((sum, item) => sum + item.value, 0)
-  const healthData = [
-    { label: 'Gross Margin', value: Math.max(Math.min(grossMargin, 100), 0), color: 'profit' as const },
-    { label: 'Net Margin', value: Math.max(Math.min(Math.abs(netMargin), 100), 0), color: netProfit >= 0 ? 'profit' as const : 'expenses' as const },
-    { label: 'Stock Coverage', value: Math.max(Math.min(metrics.procurementCost ? (metrics.stockValue / metrics.procurementCost) * 100 : 0, 100), 0), color: 'stock' as const },
-  ]
+  const healthData = reportSummary?.healthData.map((item) => ({
+    ...item,
+    color: healthColor(item.label, netProfit),
+  })) ?? []
   const activePeriodLabel = period === 'date'
     ? selectedDate
     : periodOptions.find((option) => option.value === period)?.label ?? 'This Month'
@@ -132,7 +166,7 @@ export function ReportsView() {
       </div>
       <div className="report-chart-grid">
         <Panel title="Revenue vs Cost" icon={ChartBar} actions={<span className="select-chip">{activePeriodLabel}</span>}>
-          <HorizontalMetricChart data={revenueCostBars} valueFormatter={money} />
+          <HorizontalMetricChart data={revenueCostBars} valueFormatter={money} showEmptyBaseline />
         </Panel>
         <Panel title="Cost Composition" icon={ReceiptText}>
           <div className="cost-composition">

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ClipboardCheck, CreditCard, FileText, GlassWater, LayoutDashboard, Package, Plus, ReceiptText, Settings, ShoppingCart, X } from 'lucide-react'
+import { CreditCard, FileText, GlassWater, LayoutDashboard, Package, Plus, ReceiptText, Settings, ShoppingCart, X } from 'lucide-react'
 import type { NavRoute } from '@/lib/types'
 
 const navItems: NavRoute[] = [
@@ -13,7 +13,6 @@ const navItems: NavRoute[] = [
   { label: 'Procurement', href: '/procurement', icon: ShoppingCart },
   { label: 'Expenses', href: '/expenses', icon: ReceiptText },
   { label: 'Reports', href: '/reports', icon: FileText },
-  { label: 'Audit', href: '/audit', icon: ClipboardCheck },
 ]
 
 type Props = {

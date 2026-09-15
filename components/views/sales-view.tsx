@@ -1,49 +1,94 @@
 'use client'
 
-import { useState } from 'react'
-import { Select } from '@base-ui/react/select'
-import { ChartBar as BarChart3, CalendarDays, Check, ChevronDown, DollarSign, Plus, Search } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import { Select as BaseSelect } from '@base-ui/react/select'
+import { ArrowRight, ChartBar as BarChart3, CalendarDays, Check, ChevronDown, DollarSign, Plus, Search } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
 import { Panel } from '@/components/ui/panel'
 import { StatCard } from '@/components/ui/stat-card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ActionButton } from '@/components/ui/action-button'
 import { CompositionDonutChart, VerticalMetricChart } from '@/components/ui/nivo-charts'
-import { recentSales } from '@/lib/data'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import type { SalesBatchResponse, SalesKpiResponse, SalesPerformanceTrendPeriod } from '@/lib/api/sales'
+import { useSalesBatchesQuery, useSalesPerformanceQuery } from '@/lib/query/sales'
 
-type TrendPeriod = '7-days' | '4-weeks' | '6-months'
+type StatusFilter = 'all' | string
+type ChartColor = 'revenue' | 'beer' | 'spirits' | 'champagne' | 'wine' | 'cocktails' | 'mixers'
 
 const trendPeriods: Array<{
-  value: TrendPeriod
+  value: SalesPerformanceTrendPeriod
   label: string
-  bars: number[]
-  labels: string[]
 }> = [
   {
     value: '7-days',
     label: 'Last 7 days',
-    bars: [52, 70, 62, 88, 76, 96, 68],
-    labels: ['Aug 15', 'Aug 16', 'Aug 17', 'Aug 18', 'Aug 19', 'Aug 20', 'Aug 21'],
   },
   {
     value: '4-weeks',
     label: 'Last 4 weeks',
-    bars: [58, 74, 66, 92],
-    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
   },
   {
     value: '6-months',
     label: 'Last 6 months',
-    bars: [42, 55, 61, 73, 84, 96],
-    labels: ['Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug'],
   },
 ]
 
-function saleDateInputValue(date: string) {
-  const [datePart] = date.split(' · ')
-  const parsed = new Date(datePart)
+const kpiPresentation: Record<string, { tone: 'amber' | 'blue' | 'red'; icon: typeof DollarSign }> = {
+  salesThisMonth: { tone: 'amber', icon: DollarSign },
+  salesThisWeek: { tone: 'blue', icon: BarChart3 },
+  previousDay: { tone: 'red', icon: CalendarDays },
+}
 
-  if (Number.isNaN(parsed.getTime())) {
+const defaultKpis: SalesKpiResponse[] = [
+  {
+    key: 'salesThisMonth',
+    title: 'Sales This Month',
+    amount: 0,
+    detail: '0% vs last month',
+    trend: 'up',
+  },
+  {
+    key: 'salesThisWeek',
+    title: 'Sales This Week',
+    amount: 0,
+    detail: '0% vs last week',
+    trend: 'up',
+  },
+  {
+    key: 'previousDay',
+    title: 'Previous Day',
+    amount: 0,
+    detail: '0% vs prior day',
+    trend: 'up',
+  },
+]
+
+const defaultRevenueMixData = [
+  {
+    id: 'no-sales',
+    label: 'No Sales',
+    value: 100,
+    amount: 0,
+    color: 'revenue' as const,
+  },
+]
+
+function salesBatchDate(batch: SalesBatchResponse) {
+  return batch.createdAt ? new Date(batch.createdAt) : null
+}
+
+function saleDateInputValue(batch: SalesBatchResponse) {
+  const parsed = salesBatchDate(batch)
+
+  if (!parsed || Number.isNaN(parsed.getTime())) {
     return ''
   }
 
@@ -53,29 +98,110 @@ function saleDateInputValue(date: string) {
   return `${parsed.getFullYear()}-${month}-${day}`
 }
 
-function money(value: number) {
-  return `₦${value.toLocaleString()}M`
+function chartMoney(value: number) {
+  const absoluteValue = Math.abs(value)
+
+  if (absoluteValue === 0) {
+    return '₦0'
+  }
+
+  if (absoluteValue >= 1_000_000) {
+    return `₦${(value / 1_000_000).toLocaleString()}M`
+  }
+
+  return `₦${value.toLocaleString()}`
+}
+
+function kpiMoney(value: number) {
+  return `₦${value.toLocaleString()}`
+}
+
+function transactionMoney(value: number) {
+  return `₦${value.toLocaleString()}`
+}
+
+function revenueMixColor(id: string): ChartColor {
+  const normalized = id.toLowerCase()
+
+  if (
+    normalized === 'beer' ||
+    normalized === 'spirits' ||
+    normalized === 'champagne' ||
+    normalized === 'wine' ||
+    normalized === 'cocktails' ||
+    normalized === 'mixers'
+  ) {
+    return normalized
+  }
+
+  return 'revenue'
+}
+
+function kpiCardPresentation(kpi: SalesKpiResponse) {
+  return kpiPresentation[kpi.key] ?? { tone: 'amber' as const, icon: DollarSign }
+}
+
+function formatDateTime(batch: SalesBatchResponse) {
+  const parsed = salesBatchDate(batch)
+
+  if (!parsed || Number.isNaN(parsed.getTime())) {
+    return 'Not recorded'
+  }
+
+  return new Intl.DateTimeFormat('en-NG', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(parsed)
+}
+
+function itemSummary(batch: SalesBatchResponse) {
+  if (!batch.items.length) {
+    return 'No items'
+  }
+
+  const firstItem = batch.items[0]
+  const totalQuantity = batch.items.reduce((sum, item) => sum + item.quantity, 0)
+  const extraItemCount = batch.items.length - 1
+
+  return extraItemCount > 0
+    ? `${firstItem.productName} +${extraItemCount} more (${totalQuantity} units)`
+    : `${firstItem.productName} (${totalQuantity} unit${totalQuantity === 1 ? '' : 's'})`
+}
+
+function itemCountLabel(batch: SalesBatchResponse) {
+  return `${batch.items.length} item${batch.items.length === 1 ? '' : 's'}`
 }
 
 export function SalesView() {
   const [query, setQuery] = useState('')
-  const [page, setPage] = useState(1)
-  const [trendPeriod, setTrendPeriod] = useState<TrendPeriod>('7-days')
+  const [page, setPage] = useState(0)
+  const salesBatchesQuery = useSalesBatchesQuery(page)
+  const [trendPeriod, setTrendPeriod] = useState<SalesPerformanceTrendPeriod>('7-days')
+  const salesPerformanceQuery = useSalesPerformanceQuery(trendPeriod)
   const [selectedDate, setSelectedDate] = useState('')
-  const selectedTrend = trendPeriods.find((period) => period.value === trendPeriod) ?? trendPeriods[0]
-  const salesTrendData = selectedTrend.labels.map((label, index) => ({
-    label,
-    value: selectedTrend.bars[index],
-    color: index % 2 === 0 ? 'revenue' as const : 'stock' as const,
-  }))
-  const revenueMixData = [
-    { id: 'spirits', label: 'Spirits', value: 48, color: 'spirits' as const },
-    { id: 'champagne', label: 'Champagne', value: 29, color: 'champagne' as const },
-    { id: 'wine', label: 'Wine & Cocktails', value: 23, color: 'wine' as const },
-  ]
-  const filtered = recentSales.filter((sale) =>
-    `${sale.product} ${sale.venue} ${sale.id}`.toLowerCase().includes(query.toLowerCase()) &&
-    (!selectedDate || saleDateInputValue(sale.date) === selectedDate)
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const salesPerformance = salesPerformanceQuery.data
+  const salesBatchesPage = salesBatchesQuery.data
+  const salesBatches = salesBatchesPage?.content ?? []
+  const statuses = useMemo(
+    () => Array.from(new Set(salesBatches.map((batch) => batch.status))).sort(),
+    [salesBatches],
+  )
+  const kpis = salesPerformance?.kpis ?? defaultKpis
+  const salesTrendData = salesPerformance?.salesTrendData.map((point) => ({
+    ...point,
+    color: 'revenue' as const,
+  })) ?? []
+  const revenueMixData = salesPerformance
+    ? salesPerformance.revenueMixData.map((item) => ({
+        ...item,
+        color: revenueMixColor(item.id),
+      }))
+    : defaultRevenueMixData
+  const filtered = salesBatches.filter((batch) =>
+    `${batch.batchNumber} ${batch.status} ${itemSummary(batch)} ${itemCountLabel(batch)}`.toLowerCase().includes(query.toLowerCase()) &&
+    (status === 'all' || batch.status === status) &&
+    (!selectedDate || saleDateInputValue(batch) === selectedDate)
   )
 
   return (
@@ -87,49 +213,76 @@ export function SalesView() {
         action={<ActionButton href="/sales/batch"><Plus /> Add Sales Batch</ActionButton>}
       />
       <div className="stats-grid sales-kpis">
-        <StatCard title="Sales This Month" value="₦18.42M" detail="+12.8% vs last month" tone="amber" icon={DollarSign} trend="up" />
-        <StatCard title="Sales This Week" value="₦4.86M" detail="+8.4% vs last week" tone="blue" icon={BarChart3} trend="up" />
-        <StatCard title="Previous Day" value="₦1.24M" detail="-3.1% vs prior day" tone="red" icon={CalendarDays} trend="down" />
+        {kpis.map((kpi) => {
+          const presentation = kpiCardPresentation(kpi)
+
+          return (
+            <StatCard
+              key={kpi.key}
+              title={kpi.title}
+              value={kpiMoney(kpi.amount)}
+              detail={kpi.detail}
+              tone={presentation.tone}
+              icon={presentation.icon}
+              trend={kpi.trend}
+            />
+          )
+        })}
       </div>
+      {salesPerformanceQuery.isError && (
+        <div className="sales-kpi-error table-empty">Sales KPIs could not be loaded. Please check the backend service and try again.</div>
+      )}
       <div className="sales-trend-row">
         <Panel
           title="Sales Trend"
           selectChip={
-            <Select.Root<TrendPeriod>
+            <BaseSelect.Root<SalesPerformanceTrendPeriod>
               value={trendPeriod}
               onValueChange={(value) => value && setTrendPeriod(value)}
               items={trendPeriods.map(({ value, label }) => ({ value, label }))}
             >
-              <Select.Trigger className="select-chip trend-select-trigger" aria-label="Sales trend period">
-                <Select.Value />
-                <Select.Icon>
+              <BaseSelect.Trigger className="select-chip trend-select-trigger" aria-label="Sales trend period">
+                <BaseSelect.Value />
+                <BaseSelect.Icon>
                   <ChevronDown />
-                </Select.Icon>
-              </Select.Trigger>
-              <Select.Portal>
-                <Select.Positioner sideOffset={6} align="end">
-                  <Select.Popup className="select-popup">
-                    <Select.List>
+                </BaseSelect.Icon>
+              </BaseSelect.Trigger>
+              <BaseSelect.Portal>
+                <BaseSelect.Positioner sideOffset={6} align="end">
+                  <BaseSelect.Popup className="select-popup">
+                    <BaseSelect.List>
                       {trendPeriods.map((period) => (
-                        <Select.Item className="select-item" key={period.value} value={period.value}>
-                          <Select.ItemText>{period.label}</Select.ItemText>
-                          <Select.ItemIndicator className="select-item-indicator">
+                        <BaseSelect.Item className="select-item" key={period.value} value={period.value}>
+                          <BaseSelect.ItemText>{period.label}</BaseSelect.ItemText>
+                          <BaseSelect.ItemIndicator className="select-item-indicator">
                             <Check />
-                          </Select.ItemIndicator>
-                        </Select.Item>
+                          </BaseSelect.ItemIndicator>
+                        </BaseSelect.Item>
                       ))}
-                    </Select.List>
-                  </Select.Popup>
-                </Select.Positioner>
-              </Select.Portal>
-            </Select.Root>
+                    </BaseSelect.List>
+                  </BaseSelect.Popup>
+                </BaseSelect.Positioner>
+              </BaseSelect.Portal>
+            </BaseSelect.Root>
           }
         >
-          <VerticalMetricChart data={salesTrendData} valueFormatter={money} />
+          {salesPerformanceQuery.isError && (
+            <div className="table-empty">Sales trend could not be loaded. Please check the backend service and try again.</div>
+          )}
+          <VerticalMetricChart
+            className="sales-trend-chart-shell"
+            data={salesTrendData}
+            showEmptyBaseline
+            spacious
+            valueFormatter={chartMoney}
+          />
           <p className="card-explainer">Daily revenue movement helps managers spot momentum, dips, and strongest service days.</p>
         </Panel>
         <Panel title="Revenue Mix">
           <div className="sales-summary">
+            {salesPerformanceQuery.isError && (
+              <div className="table-empty">Revenue mix could not be loaded. Please check the backend service and try again.</div>
+            )}
             <CompositionDonutChart data={revenueMixData} valueFormatter={(value) => `${value}%`} />
             {revenueMixData.map((item) => (
               <div className="mix-row" key={item.id}>
@@ -144,57 +297,82 @@ export function SalesView() {
       <Panel
         title="Recent Transactions"
         countLabel={`${filtered.length} TRANSACTIONS`}
+        actions={<ActionButton href="/sales/transactions" variant="secondary">View All <ArrowRight /></ActionButton>}
       >
-        <div className="sales-table-toolbar">
-          <label className="table-search">
-            <Search />
-            <input
-              value={query}
-              onChange={(e) => { setQuery(e.target.value); setPage(1) }}
-              placeholder="Search transactions..."
-            />
-          </label>
-          <div className="table-filters">
-            <select>
-              <option>All Statuses</option>
-              <option>Completed</option>
-              <option>Refunded</option>
-            </select>
-            <label className="date-picker-filter">
-              <CalendarDays />
+        <div className="sales-recent-batches-table">
+          <div className="sales-table-toolbar">
+            <label className="table-search">
+              <Search />
               <input
-                aria-label="Filter transactions by date"
-                type="date"
-                value={selectedDate}
-                onChange={(e) => { setSelectedDate(e.target.value); setPage(1) }}
+                value={query}
+                onChange={(e) => { setQuery(e.target.value); setPage(0) }}
+                placeholder="Filter sales batches..."
               />
             </label>
+            <div className="table-filters">
+              <Select<StatusFilter>
+                value={status}
+                onValueChange={(value) => {
+                  setStatus(value ?? 'all')
+                  setPage(0)
+                }}
+                itemToStringLabel={(value) => value === 'all' ? 'All Statuses' : value}
+              >
+                <SelectTrigger className="filter-select-trigger" aria-label="Filter recent transactions by status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  {statuses.map((option) => (
+                    <SelectItem key={option} value={option}>{option}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <label className="date-picker-filter">
+                <CalendarDays />
+                <input
+                  aria-label="Filter transactions by date"
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => { setSelectedDate(e.target.value); setPage(0) }}
+                />
+              </label>
+            </div>
           </div>
-        </div>
-        <div className="table-head recent-sales-head">
-          <span>SALE ID</span>
-          <span>PRODUCT</span>
-          <span>VENUE</span>
-          <span>DATE & TIME</span>
-          <span>AMOUNT</span>
-          <span>STATUS</span>
-        </div>
-        {filtered.map((sale) => (
-          <div className="recent-sale-row" key={sale.id}>
-            <span className="amber-text">{sale.id}</span>
-            <strong>{sale.product}</strong>
-            <span>{sale.venue}</span>
-            <span>{sale.date}</span>
-            <strong>{sale.amount}</strong>
-            <StatusBadge>{sale.status}</StatusBadge>
+          <div className="table-head recent-sales-head">
+            <span>BATCH NO.</span>
+            <span>ITEMS</span>
+            <span>CREATED</span>
+            <span>TOTAL</span>
+            <span>STATUS</span>
           </div>
-        ))}
-        <div className="table-footer">
-          Showing {filtered.length ? 1 : 0}–{filtered.length} of 128 transactions
-          <span>
-            <button disabled={page === 1} onClick={() => setPage(Math.max(1, page - 1))}>Prev</button>
-            <button onClick={() => setPage(page + 1)}>Next</button>
-          </span>
+          {salesBatchesQuery.isLoading && (
+            <div className="table-empty">Loading sales batches...</div>
+          )}
+          {salesBatchesQuery.isError && (
+            <div className="table-empty">Sales batches could not be loaded. Please check the backend service and try again.</div>
+          )}
+          {!salesBatchesQuery.isLoading && !salesBatchesQuery.isError && filtered.length === 0 && (
+            <div className="table-empty">No sales batches match the current filters.</div>
+          )}
+          {filtered.map((batch) => (
+            <div className="recent-sale-row" key={batch.id}>
+              <Link className="table-record-link" href={`/sales/transactions/${encodeURIComponent(batch.batchNumber)}`}>
+                {batch.batchNumber}
+              </Link>
+              <strong>{itemCountLabel(batch)}</strong>
+              <span>{formatDateTime(batch)}</span>
+              <strong>{transactionMoney(batch.totalAmount)}</strong>
+              <StatusBadge>{batch.status}</StatusBadge>
+            </div>
+          ))}
+          <div className="table-footer">
+            Showing {salesBatchesPage && filtered.length ? salesBatchesPage.page * salesBatchesPage.size + 1 : 0}-{salesBatchesPage ? salesBatchesPage.page * salesBatchesPage.size + filtered.length : 0} of {salesBatchesPage?.totalElements ?? 0} batches
+            <span>
+              <button disabled={!salesBatchesPage || salesBatchesPage.first} onClick={() => setPage(Math.max(0, page - 1))}>Prev</button>
+              <button disabled={!salesBatchesPage || salesBatchesPage.last} onClick={() => setPage(page + 1)}>Next</button>
+            </span>
+          </div>
         </div>
       </Panel>
     </>

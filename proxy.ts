@@ -1,3 +1,4 @@
+
 import { NextResponse, type NextRequest } from 'next/server'
 import { authCookies } from '@/lib/auth/oidc'
 
@@ -20,16 +21,34 @@ function isPublicPath(pathname: string) {
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
 
-  if (pathname === '/login' || pathname.startsWith('/login/')) {
-    return NextResponse.redirect(new URL('/api/auth/login', request.url))
+  const accessToken = request.cookies.get(authCookies.accessToken)?.value
+
+  // Handle the root URL separately
+  if (pathname === '/') {
+    if (accessToken) {
+      return NextResponse.redirect(
+        new URL('/reports/dashboard', request.url)
+      )
+    }
+
+    // Unauthenticated users can see PageHome
+    return NextResponse.next()
   }
 
+  // Redirect the old login route to Keycloak
+  if (pathname === '/login' || pathname.startsWith('/login/')) {
+    const loginUrl = new URL('/api/auth/login', request.url)
+    loginUrl.searchParams.set('redirect', '/reports/dashboard')
+
+    return NextResponse.redirect(loginUrl)
+  }
+
+  // Allow public resources and authentication routes
   if (isPublicPath(pathname)) {
     return NextResponse.next()
   }
 
-  const accessToken = request.cookies.get(authCookies.accessToken)?.value
-
+  // Protect all other routes
   if (!accessToken) {
     const loginUrl = new URL('/api/auth/login', request.url)
     loginUrl.searchParams.set('redirect', `${pathname}${search}`)

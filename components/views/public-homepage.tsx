@@ -28,7 +28,7 @@ export function PublicHomepage() {
             B
           </div>
           <div className="flex flex-col">
-            <span className="font-headline text-title-md text-light-on-surface leading-none">BUVEN</span>
+            <span className="font-headline text-title-md text-light-on-surface leading-none">BUKVEN</span>
             <span className="font-label text-label-md text-light-on-surface-variant uppercase tracking-wider mt-0.5">Operations Suite</span>
           </div>
         </a>
@@ -99,7 +99,7 @@ export function PublicHomepage() {
             </h1>
 
             <p className="font-body text-body-lg text-light-on-surface-variant max-w-prose text-pretty">
-              BUVEN unifies sales batches, bottle-level stock, supplier purchase orders, and shift-end cash reconciliation in one calm operations dashboard.
+              BUKVEN unifies sales batches, bottle-level stock, supplier purchase orders, and shift-end cash reconciliation in one calm operations dashboard.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -132,7 +132,7 @@ export function PublicHomepage() {
 
           <div className="lg:col-span-6 relative">
             <div className="rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container-lowest shadow-md">
-              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAjHJYgw-Y4mTs3MpKEAVnWpKld2Iel8jo6zWjvhHSb4Lwn-tA0wP4HuQulPFlbi9vW7_c-WGggp7c6O-Wg9mbsmAFNMkWYZixhL1BJjnFkJzbjkhWqI2RaubTtJ6WujvXs0Y-MP_JN2SEyOLgdEs78bUzfGAqGF2oourTrFu9lXKUi2U1FVHtv7PS-PqZH8dhZDHAT5-8yyS5w4UUQGXANiMoD_ucE9uW16eBpd7LnVj-GTHBol3ePtQ" alt="Upscale modern cocktail lounge and bar interior with backlit bottle shelving" className="w-full h-[340px] lg:h-[420px] object-cover block" />
+              <img src="/images/barBg1.jpg" alt="Upscale modern cocktail lounge and bar interior with backlit bottle shelving" className="w-full h-[340px] lg:h-[420px] object-cover block" />
             </div>
 
             
@@ -217,7 +217,7 @@ export function PublicHomepage() {
         <div className="max-w-[1200px] mx-auto px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-6">
             <div className="rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container-lowest shadow-sm">
-              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCIRajjVtS4ZpW4ztdYWFn2Nyumnd0qklT81sgK7_xu8T43wSZttYMxRs0Aop6PDNvqZslRVOoN_8g8Y-4ADTSbpDSH72j-phXgLEfMcd2aHKLdX1CDoYU19N8MCHnKV_5WNd_elAy-_dmQgQ8oGPBfhjMRPD7CtUJrlKTDnBEN0WJ1GcP57CV7GHZUdlIAfWa0pRL0ax2KCq0pGtaNgz1nLgvbH6ONixaNclDDHHskMIiLAVPmcKtOncQKl7lMGH0c9w" alt="Neatly organized premium spirit bottles and glassware on illuminated bar shelving" className="w-full h-[320px] lg:h-[400px] object-cover block" />
+              <img src="/images/barBg2.jpg" alt="Neatly organized premium spirit bottles and glassware on illuminated bar shelving" className="w-full h-[320px] lg:h-[400px] object-cover block" />
             </div>
           </div>
 
@@ -296,7 +296,7 @@ export function PublicHomepage() {
 
           <div className="lg:col-span-6 order-1 lg:order-2">
             <div className="rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container-lowest shadow-sm">
-              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA5ItZ7C7Ojnrq1Xxh0asj_r0fBiglNu0iMiyZuT1jEjeEV58tw8_jgqoPeUVjPoeRKMkppmchFSs9i5g2J6C9cingiwMB_fJAbsVlA2GrjixVdkJTjzx44CkA39vx607Z58xsBFO_8lc-T7MFdoHctqOvmxF0LvSOjrmKTZtNy4qyd9x-C4a3ZLeHSsFtS268ZBhUQdD6jl7Om6YC7ZITB4itSUvleaMgsQo9xqhKAPP1lysiDDnPblYOViqHI1Q" alt="Bar manager reviewing shift operations and stock levels on a tablet behind a cocktail bar" className="w-full h-[320px] lg:h-[400px] object-cover block" />
+              <img src="/images/barBg3.jpg" alt="Bar manager reviewing shift operations and stock levels on a tablet behind a cocktail bar" className="w-full h-[320px] lg:h-[400px] object-cover block" />
             </div>
           </div>
         </div>
@@ -306,7 +306,7 @@ export function PublicHomepage() {
       <section className="py-16 lg:py-20 bg-light-surface">
         <div className="max-w-[1200px] mx-auto px-6 lg:px-8 flex flex-col gap-8">
           <div className="relative rounded-xl overflow-hidden border border-light-outline-variant min-h-[340px] flex items-end">
-            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCAlZM8uOlYC5xni9kp-1wT49XB9HdLJHI-5PGn57J95vnT_y5MP-YEMU1PnZfNd65Jy53GrJZ_2UPAfxdhcOWeKQXQHXimzYo85gGFVPV3SGTFkqPYUgvbSSDzB2zI6E64bkGRRvhn2ktSQd7iPOgZkyTZygS3Ebo9anG1v9dp12ROwjgMwuUKeOc0QS-D_TWpjW2sjhdJjN847nnypwG47XV3X1DeNUSGqDvp-1NyLizY3FSvXJ2Sciz0LRhImXY" alt="Guests enjoying evening cocktail service inside a modern architectural lounge" className="absolute inset-0 w-full h-full object-cover" />
+            <img src="/images/barBg4.jpg" alt="Guests enjoying evening cocktail service inside a modern architectural lounge" className="absolute inset-0 w-full h-full object-cover" />
             <div className="absolute inset-0 bg-dark-surface/75" aria-hidden="true"></div>
             <div className="relative z-10 p-8 lg:p-12 max-w-2xl flex flex-col gap-4">
               <span className="font-label text-label-md uppercase tracking-wider text-dark-primary">Built for High-Volume Hospitality</span>
@@ -314,7 +314,7 @@ export function PublicHomepage() {
                 Designed around how real lounges, rooftop bars, and clubs operate after dark.
               </h2>
               <p className="font-body text-body-md text-dark-on-surface-variant text-pretty">
-                Whether you run a single neighborhood cocktail bar or a multi-floor lounge group, BUVEN keeps owners informed without interrupting floor service.
+                Whether you run a single neighborhood cocktail bar or a multi-floor lounge group, BUKVEN keeps owners informed without interrupting floor service.
               </p>
             </div>
           </div>
@@ -347,7 +347,7 @@ export function PublicHomepage() {
             <div className="flex flex-col gap-3">
               <span className="font-label text-label-md uppercase tracking-wider text-light-primary">Live Walkthrough</span>
               <h2 className="font-headline text-headline-lg-mobile lg:text-headline-lg text-light-on-surface text-balance">
-                Book a personalized BUVEN demo for your bar or lounge.
+                Book a personalized BUKVEN demo for your bar or lounge.
               </h2>
               <p className="font-body text-body-lg text-light-on-surface-variant text-pretty">
                 See how real venues track sales batches, bottle-level stock, supplier purchase orders, and shift-end profit in a 20-minute walkthrough tailored to your setup.
@@ -440,7 +440,7 @@ export function PublicHomepage() {
                 <span className="material-symbols-outlined text-title-lg shrink-0" aria-hidden="true">check_circle</span>
                 <div className="flex flex-col gap-1">
                   <span className="font-title text-title-md">Demo request confirmed</span>
-                  <p className="font-body text-body-sm">We have sent calendar options to your email for your BUVEN walkthrough.</p>
+                  <p className="font-body text-body-sm">We have sent calendar options to your email for your BUKVEN walkthrough.</p>
                 </div>
               </div>
             </div>
@@ -457,7 +457,7 @@ export function PublicHomepage() {
           <div className="w-8 h-8 rounded bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-display text-title-md">
             B
           </div>
-          <span className="font-headline text-title-md text-light-on-surface">BUVEN Operations Suite</span>
+          <span className="font-headline text-title-md text-light-on-surface">BUKVEN Operations Suite</span>
         </div>
 
         <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-6">
@@ -469,7 +469,7 @@ export function PublicHomepage() {
         </nav>
 
         <p className="font-body text-body-sm text-light-on-surface-variant">
-          © 2026 BUVEN Operations Suite.
+          © 2026 BUKVEN Operations Suite.
         </p>
       </div>
     </footer>

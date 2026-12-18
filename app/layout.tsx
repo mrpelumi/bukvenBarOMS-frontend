@@ -4,7 +4,7 @@ import { QueryProvider } from '@/components/providers/query-provider'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'BUVEN | Lounge Operations',
+  title: 'BUKVEN | Lounge Operations',
   description: 'Premium lounge operations management for sales, inventory, procurement, and cash control.',
   generator: 'v0.app',
   icons: {

@@ -48,7 +48,7 @@ export function Sidebar({ isAdmin, mobileOpen, onClose }: Props) {
       <div className="brand">
         <div className="brand-mark">B</div>
         <div>
-          <div className="brand-name">BUVEN</div>
+          <div className="brand-name">BUKVEN</div>
           <div className="brand-sub">Operations Suite</div>
         </div>
       </div>

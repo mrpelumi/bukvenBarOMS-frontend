@@ -65,6 +65,10 @@ export function SalesBatchDetailView({ batchNumber }: { batchNumber: string }) {
                     <strong>{batch.batchNumber}</strong>
                   </div>
                   <div className="read-only-field">
+                    <span>Owner ID</span>
+                    <strong>{batch.ownerId}</strong>
+                  </div>
+                  <div className="read-only-field">
                     <span>Created</span>
                     <strong>{formatDateTime(batch.createdAt)}</strong>
                   </div>

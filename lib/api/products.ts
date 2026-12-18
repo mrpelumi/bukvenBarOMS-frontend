@@ -1,9 +1,12 @@
-export const productCategoryOptions = ['Beer', 'Champagne', 'Cocktails', 'Mixers', 'Spirits', 'Wine'] as const
-export const productUnitOptions = ['Bottle (330ml)', 'Bottle (500ml)', 'Bottle (750ml)', 'Bottle (1L)', 'Can (330ml)'] as const
 export const defaultProductImageUrl = '/placeholder.svg?height=240&width=240'
 
-export type ProductCategory = (typeof productCategoryOptions)[number]
-export type ProductUnitOfPrice = (typeof productUnitOptions)[number]
+export type ProductCategory = string
+export type ProductUnitOfPrice = string
+export type ProductUnitOfPriceOption = {
+  value: ProductUnitOfPrice
+  label: string
+  volumeMilliliters: number
+}
 
 export type CreateProductPayload = {
   active: boolean

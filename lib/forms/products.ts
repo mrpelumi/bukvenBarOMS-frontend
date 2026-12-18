@@ -12,7 +12,7 @@ export const newProductSchema = z
     active: z.boolean(),
     name: z.string().trim().min(2, 'Enter a product name.'),
     sku: z.string().trim().min(1, 'SKU is required.'),
-    description: z.string().trim().optional(),
+    description: z.string().trim().max(250, 'Description must be 250 characters or fewer.').optional(),
     category: z.string().min(1, 'Select a category.'),
     brand: z.string().trim().min(2, 'Enter a brand name.'),
     unit: z.string().min(1, 'Select a unit of measure.'),
@@ -42,21 +42,24 @@ export function getDefaultProductValues(): Partial<NewProductFormInput> {
   return {
     active: true,
     name: '',
-    sku: generateProductSku({ unitOfPrice: 'Bottle (750ml)' }),
+    sku: generateProductSku({}),
     description: '',
     category: '',
     brand: '',
-    unit: 'Bottle (750ml)',
+    unit: '',
     minStockLevel: 5,
     reorderLevel: 10,
     maxStockLevel: 50,
   }
 }
 
-export function toCreateProductPayload(product: NewProductFormValues): CreateProductPayload {
+export function toCreateProductPayload(
+  product: NewProductFormValues,
+  productImageUrl = defaultProductImageUrl,
+): CreateProductPayload {
   return {
     active: product.active,
-    productImageUrl: defaultProductImageUrl,
+    productImageUrl,
     name: product.name,
     sku: product.sku,
     description: product.description,

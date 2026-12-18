@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Select } from '@base-ui/react/select'
 import { TriangleAlert as AlertTriangle, ArrowDownRight, Box, Check, ChevronDown, FileText, GlassWater, Package, Plus, Search, Truck, WalletCards } from 'lucide-react'
 import { PageHeader } from '@/components/ui/page-header'
@@ -22,7 +22,9 @@ import {
   type StockMovementType,
   type StockStatus,
 } from '@/lib/api/inventory'
-import { productCategoryOptions, type ProductCategory } from '@/lib/api/products'
+import type { ProductCategory } from '@/lib/api/products'
+import { useAuthSessionQuery } from '@/lib/query/auth-session'
+import { useCategoriesQuery } from '@/lib/query/categories'
 import { useInventoryOverviewQuery, useStockItemsQuery, useStockMovementsQuery } from '@/lib/query/inventory'
 
 const tabs = ['Overview', 'Stock', 'Movements', 'Transfers', 'Adjustments']
@@ -62,10 +64,6 @@ const defaultInventoryKpis: InventoryKpiValuesResponse = {
 const stockStatusFilters: Array<{ value: StockStatusFilter, label: string }> = [
   { value: 'all', label: 'All Statuses' },
   ...stockStatusOptions.map((status) => ({ value: status, label: status })),
-]
-const stockCategoryFilters: Array<{ value: StockCategoryFilter, label: string }> = [
-  { value: 'all', label: 'All Categories' },
-  ...productCategoryOptions.map((category) => ({ value: category, label: category })),
 ]
 const movementTypeFilters: Array<{ value: MovementTypeFilter, label: string }> = [
   { value: 'all', label: 'All Movements' },
@@ -133,6 +131,10 @@ function money(value: number) {
 
 export function InventoryView() {
   const [tab, setTab] = useState('Overview')
+  const authSessionQuery = useAuthSessionQuery()
+  const isAdmin = authSessionQuery.data?.isAdmin ?? false
+  const activeTab = !isAdmin && tab === 'Adjustments' ? 'Overview' : tab
+  const visibleTabs = isAdmin ? tabs : tabs.filter((item) => item !== 'Adjustments')
   const [query, setQuery] = useState('')
   const [movementQuery, setMovementQuery] = useState('')
   const [movementType, setMovementType] = useState<MovementTypeFilter>('all')
@@ -144,9 +146,21 @@ export function InventoryView() {
   const [stockPage, setStockPage] = useState(0)
   const [stockCategory, setStockCategory] = useState<StockCategoryFilter>('all')
   const [stockStatus, setStockStatus] = useState<StockStatusFilter>('all')
+  const categoriesQuery = useCategoriesQuery()
+  const stockCategoryFilters: Array<{ value: StockCategoryFilter, label: string }> = [
+    { value: 'all', label: 'All Categories' },
+    ...(categoriesQuery.data ?? []).map((category) => ({ value: category.name, label: category.name })),
+  ]
   const inventoryOverviewQuery = useInventoryOverviewQuery(movementPeriod)
   const stockItemsQuery = useStockItemsQuery(stockPage)
   const stockMovementsQuery = useStockMovementsQuery(movementPage)
+
+  useEffect(() => {
+    if (!isAdmin && tab === 'Adjustments') {
+      setTab('Overview')
+    }
+  }, [isAdmin, tab])
+
   const inventoryOverview = inventoryOverviewQuery.data
   const inventoryKpis = inventoryOverview?.kpis ?? defaultInventoryKpis
   const stockItemsPage = stockItemsQuery.data
@@ -163,7 +177,7 @@ export function InventoryView() {
   })) ?? []
   const filtered = stockItems.filter((item) =>
     `${item.name} ${item.sku} ${item.location}`.toLowerCase().includes(query.toLowerCase()) &&
-    (stockCategory === 'all' || item.category === stockCategory) &&
+    (stockCategory === 'all' || item.category.trim().toUpperCase() === stockCategory) &&
     (stockStatus === 'all' || item.status === stockStatus)
   )
   const filteredMovements = stockMovements.filter((row) =>
@@ -180,7 +194,7 @@ export function InventoryView() {
     <>
       <PageHeader
         eyebrow="Stock Control"
-        title={`Inventory — ${tab}`}
+        title={`Inventory — ${activeTab}`}
         description="Monitor stock levels, movements, and inventory health across locations."
         action={
           <div className="inventory-actions">
@@ -189,17 +203,17 @@ export function InventoryView() {
         }
       />
       <div className="inventory-tabs">
-        {tabs.map((item) => (
-          <button className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>
+        {visibleTabs.map((item) => (
+          <button className={activeTab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>
             {item}
           </button>
         ))}
       </div>
 
-      {tab === 'Overview' ? (
+      {activeTab === 'Overview' ? (
         <>
           <div className="stats-grid inventory-overview-kpis">
-            <StatCard title="Stock Value" value={money(inventoryKpis.stockValue)} detail="Estimated value on hand" tone="amber" icon={WalletCards} trend="up" />
+            {isAdmin && <StatCard title="Stock Value" value={money(inventoryKpis.stockValue)} detail="Estimated value on hand" tone="amber" icon={WalletCards} trend="up" />}
             <StatCard title="Units on Hand" value={inventoryKpis.unitsOnHand.toLocaleString()} detail="Physical quantity held" tone="blue" icon={Package} />
             <StatCard title="Low Stock" value={inventoryKpis.lowStock.toLocaleString()} detail="At or below reorder level" tone="red" icon={AlertTriangle} trend="down" />
             <StatCard title="Out of Stock" value={inventoryKpis.outOfStock.toLocaleString()} detail="Products unavailable" tone="red" icon={Box} trend="down" />
@@ -251,7 +265,7 @@ export function InventoryView() {
             </Panel>
           </div>
         </>
-      ) : tab === 'Stock' ? (
+      ) : activeTab === 'Stock' ? (
         <Panel title="">
           <div className="inventory-toolbar">
             <label className="table-search">
@@ -375,7 +389,7 @@ export function InventoryView() {
             </span>
           </div>
         </Panel>
-      ) : tab === 'Movements' ? (
+      ) : activeTab === 'Movements' ? (
         <div className="inventory-tab-workspace">
           <Panel
             title="Stock Movement Ledger"
@@ -516,7 +530,7 @@ export function InventoryView() {
                       </span>
                       <b className={row.quantity.startsWith('-') ? 'red-text' : 'green-text'}>{row.quantity}</b>
                       <span className="amber-text">{row.reference}</span>
-                      <span>{row.user}</span>
+                      <span>{row.ownerId}</span>
                     </div>
                   )
                 })()
@@ -532,11 +546,11 @@ export function InventoryView() {
             <p className="card-explainer">Movements are generated automatically when procurement is received, transfers are completed, sales are finalized, or adjustments are approved.</p>
           </Panel>
         </div>
-      ) : tab === 'Transfers' ? (
+      ) : activeTab === 'Transfers' ? (
         <div className="inventory-tab-workspace">
           <InventoryMovementFormView mode="transfer" />
         </div>
-      ) : tab === 'Adjustments' ? (
+      ) : activeTab === 'Adjustments' && isAdmin ? (
         <div className="inventory-tab-workspace">
           <InventoryMovementFormView mode="adjustment" />
         </div>

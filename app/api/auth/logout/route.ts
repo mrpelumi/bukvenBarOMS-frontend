@@ -11,6 +11,7 @@ export async function GET(request: NextRequest) {
 
   if (settings) {
     logoutUrl.searchParams.set('post_logout_redirect_uri', redirectUrl.toString())
+    logoutUrl.searchParams.set('client_id', settings.clientId)
 
     if (idToken) {
       logoutUrl.searchParams.set('id_token_hint', idToken)

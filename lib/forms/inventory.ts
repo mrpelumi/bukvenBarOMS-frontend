@@ -1,12 +1,14 @@
 import { z } from 'zod'
-import type {
-  CreateStockAdjustmentPayload,
-  CreateStockTransferPayload,
-  InventoryLocation,
-  StockAdjustmentReason,
+import {
+  inventoryLocationOptions,
+  type CreateStockAdjustmentPayload,
+  type CreateStockTransferPayload,
+  type InventoryLocation,
+  type StockAdjustmentReason,
 } from '@/lib/api/inventory'
 
-export const inventoryLocationOptions = ['Cold Storage', 'Main Bar'] as const
+export { inventoryLocationOptions }
+
 export const stockAdjustmentReasonOptions = ['Damage', 'Loss', 'Expiry', 'Count Variance'] as const
 
 export const createStockTransferSchema = z
@@ -23,7 +25,7 @@ export const createStockTransferSchema = z
       .int('Use whole numbers only.')
       .positive('Enter a transfer quantity greater than 0.'),
     availableQuantity: z.coerce.number().int().min(0),
-    notes: z.string().trim().optional(),
+    notes: z.string().trim().max(100, 'Notes must be 100 characters or fewer.').optional(),
   })
   .refine((transfer) => transfer.fromLocation !== transfer.toLocation, {
     message: 'Source and destination must be different.',
@@ -73,7 +75,7 @@ export const createStockAdjustmentSchema = z
     systemQuantity: z.coerce.number().int().min(0),
     actualQuantity: z.coerce.number().int('Use whole numbers only.').min(0, 'Actual quantity cannot be negative.'),
     availableQuantity: z.coerce.number().int().min(0),
-    notes: z.string().trim().optional(),
+    notes: z.string().trim().max(100, 'Notes must be 100 characters or fewer.').optional(),
   })
   .refine((adjustment) => (
     adjustment.reason === 'Count Variance' || adjustment.quantity > 0

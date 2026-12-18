@@ -1,12 +1,13 @@
 'use client'
 
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Package } from 'lucide-react'
+import { ArrowLeft, Package } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { PageHeader } from '@/components/ui/page-header'
+import { ProductFormSkeleton } from '@/components/skeletons/product-form-skeleton'
 import type { UpdateProductPayload } from '@/lib/api/products'
 import {
   newProductSchema,
@@ -31,11 +32,15 @@ export function UpdateProductView({ sku }: { sku: string }) {
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isValid },
   } = useForm<NewProductFormInput, unknown, NewProductFormValues>({
     resolver: zodResolver(newProductSchema),
     mode: 'onChange',
   })
+  const [showActiveStatusNotice, setShowActiveStatusNotice] = useState(false)
+  const activeStatus = watch('active')
+  const description = watch('description') ?? ''
 
   useEffect(() => {
     if (!product) {
@@ -83,8 +88,15 @@ export function UpdateProductView({ sku }: { sku: string }) {
     router.push(`/products/${encodeURIComponent(detailSku)}`)
   }
 
+  if (productQuery.isLoading) {
+    return <ProductFormSkeleton mode="edit" />
+  }
+
   return (
     <>
+      <Link className="icon-button page-back-button" href="/products" aria-label="Back to products">
+        <ArrowLeft />
+      </Link>
       <PageHeader
         eyebrow="Catalog"
         title="Update Product"
@@ -92,14 +104,17 @@ export function UpdateProductView({ sku }: { sku: string }) {
         action={
           <label className="active-status">
             Active Status
-            <input className="switch-input" type="checkbox" {...register('active')} />
+            <input
+              className="switch-input"
+              type="checkbox"
+              {...register('active', {
+                onChange: () => setShowActiveStatusNotice(true),
+              })}
+            />
             <span className="switch" />
           </label>
         }
       />
-      {productQuery.isLoading && (
-        <div className="table-empty">Loading product for update...</div>
-      )}
       {productQuery.isError && (
         <div className="table-empty">
           Product could not be loaded. Please check the SKU and try again.
@@ -132,7 +147,19 @@ export function UpdateProductView({ sku }: { sku: string }) {
           </div>
           <label data-invalid={errors.description ? true : undefined}>
             DESCRIPTION
-            <textarea placeholder="Tasting notes, supplier details, storage requirements, etc." aria-invalid={!!errors.description} {...register('description')} />
+            <div className="product-description-field">
+              <textarea
+                className="product-description-input"
+                maxLength={250}
+                placeholder="Tasting notes, supplier details, storage requirements, etc."
+                aria-invalid={!!errors.description}
+                aria-describedby="product-description-count"
+                {...register('description')}
+              />
+              <span className="product-description-count" id="product-description-count">
+                {description.length}/250
+              </span>
+            </div>
             <FieldError message={errors.description?.message} />
           </label>
           <div className="new-product-columns">
@@ -217,6 +244,30 @@ export function UpdateProductView({ sku }: { sku: string }) {
             </p>
             <button className="action-button" type="button" onClick={() => updateProductMutation.reset()}>
               OK
+            </button>
+          </div>
+        </div>
+      )}
+      {showActiveStatusNotice && (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="success-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="active-status-notice-title"
+            aria-describedby="active-status-notice-description"
+          >
+            <div className="failure-icon">!</div>
+            <h2 id="active-status-notice-title">Status Change Not Saved Yet</h2>
+            <p id="active-status-notice-description">
+              This product is now marked as {activeStatus ? 'active' : 'disabled'} in the form. To save this change, click Save Changes.
+            </p>
+            <button
+              className="action-button"
+              type="button"
+              onClick={() => setShowActiveStatusNotice(false)}
+            >
+              Continue Editing
             </button>
           </div>
         </div>

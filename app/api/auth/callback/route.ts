@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { authCookies, getKeycloakSettings, safeRedirectPath, type KeycloakTokenResponse } from '@/lib/auth/oidc'
+import { authCookies, getKeycloakSettings, safeRedirectPath, tokenCookieMaxAge, type KeycloakTokenResponse } from '@/lib/auth/oidc'
 
 export const runtime = 'nodejs'
 
@@ -10,6 +10,7 @@ function clearHandshakeCookies(response: NextResponse) {
 
 function setTokenCookies(response: NextResponse, tokens: KeycloakTokenResponse) {
   const secure = process.env.NODE_ENV === 'production'
+  const maxAge = tokenCookieMaxAge(tokens)
   const baseOptions = {
     httpOnly: true,
     sameSite: 'lax' as const,
@@ -19,20 +20,20 @@ function setTokenCookies(response: NextResponse, tokens: KeycloakTokenResponse) 
 
   response.cookies.set(authCookies.accessToken, tokens.access_token, {
     ...baseOptions,
-    maxAge: tokens.expires_in ?? 5 * 60,
+    maxAge: maxAge.accessToken,
   })
 
   if (tokens.refresh_token) {
     response.cookies.set(authCookies.refreshToken, tokens.refresh_token, {
       ...baseOptions,
-      maxAge: tokens.refresh_expires_in ?? 30 * 60,
+      maxAge: maxAge.refreshToken,
     })
   }
 
   if (tokens.id_token) {
     response.cookies.set(authCookies.idToken, tokens.id_token, {
       ...baseOptions,
-      maxAge: tokens.expires_in ?? 5 * 60,
+      maxAge: maxAge.idToken,
     })
   }
 }

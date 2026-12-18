@@ -15,6 +15,32 @@ export type KeycloakTokenResponse = {
   token_type?: string
 }
 
+export type JwtClaims = {
+  sub?: string
+  email?: string
+  preferred_username?: string
+  name?: string
+  given_name?: string
+  family_name?: string
+  group?: string | string[]
+  roles?: string | string[]
+  realm_access?: {
+    roles?: string[]
+  }
+  resource_access?: Record<string, {
+    roles?: string[]
+  }>
+  exp?: number
+}
+
+export function tokenCookieMaxAge(tokens: KeycloakTokenResponse) {
+  return {
+    accessToken: tokens.expires_in ?? 5 * 60,
+    refreshToken: tokens.refresh_expires_in ?? 30 * 60,
+    idToken: tokens.refresh_expires_in ?? tokens.expires_in ?? 30 * 60,
+  }
+}
+
 export function getKeycloakSettings() {
   const baseUrl = process.env.KEYCLOAK_URL ?? process.env.NEXT_PUBLIC_KEYCLOAK_URL
   const realm = process.env.KEYCLOAK_REALM ?? process.env.NEXT_PUBLIC_KEYCLOAK_REALM
@@ -45,6 +71,12 @@ export function safeRedirectPath(value: string | null | undefined) {
 }
 
 export function getJwtExpiry(token: string) {
+  const claims = decodeJwtClaims(token)
+
+  return typeof claims?.exp === 'number' ? claims.exp : null
+}
+
+export function decodeJwtClaims(token: string) {
   const [, payload] = token.split('.')
 
   if (!payload) {
@@ -52,9 +84,7 @@ export function getJwtExpiry(token: string) {
   }
 
   try {
-    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { exp?: number }
-
-    return typeof decoded.exp === 'number' ? decoded.exp : null
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as JwtClaims
   } catch {
     return null
   }

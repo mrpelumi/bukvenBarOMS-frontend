@@ -210,10 +210,7 @@ export function SalesBatchView() {
         <PageHeader
           eyebrow="Revenue"
           title="Bulk Sales Entry"
-          description="Record multiple transactions for the current shift."
-          action={
-            <span className="shift-chip"><i /> Shift: Evening</span>
-          }
+          description="Record multiple transactions in one sales batch."
         />
         <form className="sales-layout" onSubmit={finalizeSales} noValidate>
           <div className="sales-main">

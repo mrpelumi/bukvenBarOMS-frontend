@@ -11,6 +11,7 @@ import type {
   CreateProductPayload,
   ProductListResponse,
   ProductResponse,
+  ProductUnitOfPriceOption,
   ProductsResponse,
   UpdateProductPayload,
   UpdateProductStatusPayload,
@@ -19,6 +20,7 @@ import {
   createProduct,
   getProductBySku,
   getProducts,
+  getProductUnitOfPriceOptions,
   searchProductsByName,
   updateProductBySku,
   updateProductStatusBySku,
@@ -31,6 +33,7 @@ export const productQueryKeys = {
   search: (name: string) => [...productQueryKeys.all, 'search', name] as const,
   details: () => [...productQueryKeys.all, 'detail'] as const,
   detail: (sku: string) => [...productQueryKeys.details(), sku] as const,
+  unitOfPriceOptions: () => ['unit-of-price-options'] as const,
 }
 
 type CreateProductMutationOptions = UseMutationOptions<
@@ -74,7 +77,18 @@ export function useProductsQuery(page = 0, options?: ProductsQueryOptions) {
   return useQuery({
     queryKey: productQueryKeys.list(page),
     queryFn: () => getProducts(page),
+    staleTime: 60 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
     ...options,
+  })
+}
+
+export function useProductUnitOfPriceOptionsQuery() {
+  return useQuery<ProductUnitOfPriceOption[], Error>({
+    queryKey: productQueryKeys.unitOfPriceOptions(),
+    queryFn: getProductUnitOfPriceOptions,
+    staleTime: 60 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
   })
 }
 
@@ -90,10 +104,21 @@ export function useProductSearchQuery(name: string, options?: ProductSearchQuery
 }
 
 export function useProductQuery(sku: string, options?: ProductQueryOptions) {
+  const queryClient = useQueryClient()
+  const cachedProductPage = queryClient
+    .getQueriesData<ProductsResponse>({ queryKey: productQueryKeys.lists() })
+    .find(([, page]) => page?.content.some((product) => product.sku === sku))
+
   return useQuery({
     queryKey: productQueryKeys.detail(sku),
     queryFn: () => getProductBySku(sku),
     enabled: Boolean(sku),
+    initialData: cachedProductPage?.[1]?.content.find((product) => product.sku === sku),
+    initialDataUpdatedAt: cachedProductPage
+      ? queryClient.getQueryState(cachedProductPage[0])?.dataUpdatedAt
+      : undefined,
+    staleTime: 60 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
     ...options,
   })
 }

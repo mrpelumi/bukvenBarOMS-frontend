@@ -1,7 +1,8 @@
 import type { PaginatedResponse } from '@/lib/api/pagination'
+import { receivingLocationOptions } from '@/lib/api/procurement'
 
 export const stockStatusOptions = ['Out of Stock', 'Critical', 'Low', 'In Stock'] as const
-export const inventoryLocationOptions = ['Cold Storage', 'Main Bar'] as const
+export const inventoryLocationOptions = receivingLocationOptions
 export const stockMovementTypeOptions = [
   'Sale',
   'Purchase Receipt',
@@ -91,7 +92,7 @@ export type StockMovementResponse = {
   direction: StockMovementDirection
   quantity: string
   reference: string
-  user: string
+  ownerId: string
   reason: string
 }
 

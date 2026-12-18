@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
+  purchaseNeedOptions,
   receivingLocationOptions,
   type ReceivingLocation,
 } from '@/lib/api/procurement'
@@ -106,6 +107,7 @@ export function CreatePurchaseView({ mode = 'create', purchaseId }: { mode?: 'cr
   })
   const watchedItems = watch('items') ?? []
   const purchaseNeed = watch('purchaseNeed')
+  const isLegacyPurchaseNeed = Boolean(purchaseNeed) && !purchaseNeedOptions.includes(purchaseNeed as (typeof purchaseNeedOptions)[number])
   const supplier = watch('supplier')
   const receivingLocation = watch('receivingLocation')
   const nextItemId = Math.max(...watchedItems.map((item) => item.rowId), 0) + 1
@@ -173,12 +175,35 @@ export function CreatePurchaseView({ mode = 'create', purchaseId }: { mode?: 'cr
             <div className="purchase-form-grid">
               <label data-invalid={errors.purchaseNeed ? true : undefined}>
                 Purchase Need
-                <input aria-invalid={!!errors.purchaseNeed} {...register('purchaseNeed')} />
+                <Controller
+                  name="purchaseNeed"
+                  control={control}
+                  render={({ field }) => (
+                    <Select<string>
+                      value={field.value || null}
+                      onValueChange={(value) => field.onChange(value ?? '')}
+                    >
+                      <SelectTrigger aria-invalid={!!errors.purchaseNeed} aria-label="Select purchase need" onBlur={field.onBlur}>
+                        <SelectValue placeholder="Select purchase need" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {isLegacyPurchaseNeed && (
+                          <SelectItem value={purchaseNeed}>{purchaseNeed}</SelectItem>
+                        )}
+                        {purchaseNeedOptions.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {option}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
                 <FieldError message={errors.purchaseNeed?.message} />
               </label>
               <label data-invalid={errors.supplier ? true : undefined}>
                 Supplier
-                <input aria-invalid={!!errors.supplier} {...register('supplier')} />
+                <input maxLength={100} aria-invalid={!!errors.supplier} {...register('supplier')} />
                 <FieldError message={errors.supplier?.message} />
               </label>
               <label data-invalid={errors.expectedDelivery ? true : undefined}>

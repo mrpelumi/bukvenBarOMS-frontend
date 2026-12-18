@@ -4,6 +4,7 @@ import type {
   GenerateProductSkuInput,
   ProductListResponse,
   ProductResponse,
+  ProductUnitOfPriceOption,
   ProductsResponse,
   UpdateProductPayload,
   UpdateProductStatusPayload,
@@ -53,6 +54,12 @@ export async function getProducts(page = 0) {
   const response = await apiClient.get<ProductsResponse>('/products', {
     params: { page },
   })
+
+  return response.data
+}
+
+export async function getProductUnitOfPriceOptions() {
+  const response = await apiClient.get<ProductUnitOfPriceOption[]>('/products/unit-of-price')
 
   return response.data
 }

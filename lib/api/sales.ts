@@ -28,6 +28,7 @@ export type SalesBatchPaymentResponse = CreateSalesBatchPaymentPayload & {
 export type SalesBatchResponse = {
   id: string
   batchNumber: string
+  ownerId: string
   status: string
   items: SalesBatchItemResponse[]
   payments: SalesBatchPaymentResponse[]

@@ -8,24 +8,24 @@ export const apiClient = axios.create({
 })
 
 let accessTokenCache: { token: string, expiresAt: number | null } | null = null
+let accessTokenRequest: Promise<string | null> | null = null
+let accessTokenRequestIsForced = false
+let loginRedirectStarted = false
 
-async function getAccessToken() {
-  if (typeof window === 'undefined') {
-    return null
+function redirectToLogin() {
+  if (typeof window === 'undefined' || loginRedirectStarted) {
+    return
   }
 
-  if (
-    accessTokenCache &&
-    (!accessTokenCache.expiresAt || accessTokenCache.expiresAt * 1000 - Date.now() > 30_000)
-  ) {
-    return accessTokenCache.token
-  }
+  loginRedirectStarted = true
+  window.location.assign(`/api/auth/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+}
 
-  const response = await fetch('/api/auth/token', { cache: 'no-store' })
+async function fetchAccessToken(forceRefresh: boolean) {
+  const response = await fetch(forceRefresh ? '/api/auth/token?forceRefresh=1' : '/api/auth/token', { cache: 'no-store' })
 
   if (!response.ok) {
     accessTokenCache = null
-    window.location.assign(`/api/auth/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`)
     return null
   }
 
@@ -43,22 +43,70 @@ async function getAccessToken() {
   return data.accessToken
 }
 
+async function getAccessToken(forceRefresh = false): Promise<string | null> {
+  if (typeof window === 'undefined') {
+    return null
+  }
+
+  if (
+    !forceRefresh &&
+    accessTokenCache &&
+    (!accessTokenCache.expiresAt || accessTokenCache.expiresAt * 1000 - Date.now() > 30_000)
+  ) {
+    return accessTokenCache.token
+  }
+
+  if (accessTokenRequest) {
+    if (forceRefresh && !accessTokenRequestIsForced) {
+      await accessTokenRequest
+      return getAccessToken(true)
+    }
+
+    return accessTokenRequest
+  }
+
+  accessTokenRequestIsForced = forceRefresh
+  let pendingRequest: Promise<string | null>
+  pendingRequest = fetchAccessToken(forceRefresh).finally(() => {
+    if (accessTokenRequest === pendingRequest) {
+      accessTokenRequest = null
+      accessTokenRequestIsForced = false
+    }
+  })
+  accessTokenRequest = pendingRequest
+
+  return pendingRequest
+}
+
 apiClient.interceptors.request.use(async (config) => {
   const accessToken = await getAccessToken()
 
-  if (accessToken) {
-    config.headers.Authorization = `Bearer ${accessToken}`
+  if (!accessToken) {
+    redirectToLogin()
+    throw new axios.CanceledError('Authentication is required.', config)
   }
 
+  config.headers.Authorization = `Bearer ${accessToken}`
   return config
 })
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (typeof window !== 'undefined' && error.response?.status === 401) {
+  async (error) => {
+    const requestConfig = error.config as (typeof error.config & { _authRetried?: boolean }) | undefined
+
+    if (typeof window !== 'undefined' && error.response?.status === 401 && requestConfig && !requestConfig._authRetried) {
+      requestConfig._authRetried = true
       accessTokenCache = null
-      window.location.assign(`/api/auth/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+      const accessToken = await getAccessToken(true)
+
+      if (!accessToken) {
+        redirectToLogin()
+        return Promise.reject(error)
+      }
+
+      requestConfig.headers.Authorization = `Bearer ${accessToken}`
+      return apiClient.request(requestConfig)
     }
 
     return Promise.reject(error)

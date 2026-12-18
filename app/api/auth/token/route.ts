@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { authCookies, getJwtExpiry, getKeycloakSettings, type KeycloakTokenResponse } from '@/lib/auth/oidc'
+import { authCookies, getJwtExpiry, getKeycloakSettings, tokenCookieMaxAge, type KeycloakTokenResponse } from '@/lib/auth/oidc'
 
 export const runtime = 'nodejs'
 
 function setTokenCookies(response: NextResponse, tokens: KeycloakTokenResponse) {
   const secure = process.env.NODE_ENV === 'production'
+  const maxAge = tokenCookieMaxAge(tokens)
   const baseOptions = {
     httpOnly: true,
     sameSite: 'lax' as const,
@@ -14,20 +15,20 @@ function setTokenCookies(response: NextResponse, tokens: KeycloakTokenResponse) 
 
   response.cookies.set(authCookies.accessToken, tokens.access_token, {
     ...baseOptions,
-    maxAge: tokens.expires_in ?? 5 * 60,
+    maxAge: maxAge.accessToken,
   })
 
   if (tokens.refresh_token) {
     response.cookies.set(authCookies.refreshToken, tokens.refresh_token, {
       ...baseOptions,
-      maxAge: tokens.refresh_expires_in ?? 30 * 60,
+      maxAge: maxAge.refreshToken,
     })
   }
 
   if (tokens.id_token) {
     response.cookies.set(authCookies.idToken, tokens.id_token, {
       ...baseOptions,
-      maxAge: tokens.expires_in ?? 5 * 60,
+      maxAge: maxAge.idToken,
     })
   }
 }
@@ -64,12 +65,13 @@ async function refreshAccessToken(refreshToken: string) {
 }
 
 export async function GET(request: NextRequest) {
+  const forceRefresh = request.nextUrl.searchParams.get('forceRefresh') === '1'
   const accessToken = request.cookies.get(authCookies.accessToken)?.value
   const refreshToken = request.cookies.get(authCookies.refreshToken)?.value
   const expiresAt = accessToken ? getJwtExpiry(accessToken) : null
   const shouldRefresh = !expiresAt || expiresAt * 1000 - Date.now() < 30_000
 
-  if (accessToken && !shouldRefresh) {
+  if (accessToken && !shouldRefresh && !forceRefresh) {
     return NextResponse.json({ accessToken, expiresAt })
   }
 
@@ -98,4 +100,3 @@ export async function GET(request: NextRequest) {
 
   return response
 }
-

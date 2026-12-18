@@ -1,6 +1,22 @@
 import type { PaginatedResponse } from '@/lib/api/pagination'
 
-export const receivingLocationOptions = ['Cold Storage', 'Main Bar'] as const
+export const receivingLocationOptions = [
+  'Cold Storage',
+  'Main Bar',
+  'Store',
+  'Outdoor Bar',
+  'Kitchen',
+  'Off-site Warehouse',
+] as const
+export const purchaseNeedOptions = [
+  'Stock replenishment',
+  'New product',
+  'Range expansion',
+  'Event',
+  'Promotion',
+  'Urgent operational need',
+  'Other',
+] as const
 export const pendingApprovalProcurementStatus = 'PENDING_APPROVAL'
 export const approvedProcurementStatus = 'APPROVED'
 export const declinedProcurementStatus = 'DECLINED'
@@ -89,6 +105,7 @@ export type UpdatePurchaseOrderStatusPayload = {
 
 export type PurchaseOrderResponse = {
   id: string
+  ownerId: string
   purchaseNeed: string
   supplier: string
   expectedDelivery: string

@@ -10,11 +10,13 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Panel } from '@/components/ui/panel'
 import { ActionButton } from '@/components/ui/action-button'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { ProductRowsSkeleton } from '@/components/skeletons/product-rows-skeleton'
 import {
-  productCategoryOptions,
   type ProductCategory,
   type ProductResponse,
 } from '@/lib/api/products'
+import { useCategoriesQuery } from '@/lib/query/categories'
+import { useAuthSessionQuery } from '@/lib/query/auth-session'
 import { useProductsQuery, useUpdateProductStatusMutation } from '@/lib/query/products'
 import {
   Select,
@@ -70,6 +72,8 @@ function statusFilterLabel(value: StatusFilter) {
 }
 
 export function ProductsView() {
+  const authSessionQuery = useAuthSessionQuery()
+  const isAdmin = authSessionQuery.data?.isAdmin ?? false
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<CategoryFilter>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -77,6 +81,8 @@ export function ProductsView() {
   const [page, setPage] = useState(0)
   const [menuPosition, setMenuPosition] = useState<CSSProperties | null>(null)
   const [statusFeedback, setStatusFeedback] = useState<StatusFeedback>(null)
+  const categoriesQuery = useCategoriesQuery()
+  const categoryOptions = categoriesQuery.data ?? []
   const productsQuery = useProductsQuery(page)
   const updateProductStatusMutation = useUpdateProductStatusMutation({
     onSuccess: (product) => {
@@ -150,7 +156,7 @@ export function ProductsView() {
   }
 
   const filtered = products.filter((product) =>
-    (category === 'all' || product.category === category) &&
+    (category === 'all' || product.category.trim().toUpperCase() === category) &&
     (status === 'all' || product.active === (status === 'true')) &&
     `${product.name} ${product.category} ${product.sku}`.toLowerCase().includes(query.toLowerCase())
   )
@@ -161,7 +167,7 @@ export function ProductsView() {
         eyebrow="Catalog"
         title="Product Catalog"
         description="Manage inventory items, pricing, and product categories."
-        action={<ActionButton href="/products/new"><Plus /> Add Product</ActionButton>}
+        action={isAdmin ? <ActionButton href="/products/new"><Plus /> Add Product</ActionButton> : undefined}
       />
       <Panel title="">
         <div className="product-catalog">
@@ -183,9 +189,9 @@ export function ProductsView() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Categories</SelectItem>
-                    {productCategoryOptions.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
+                    {categoryOptions.map((option) => (
+                      <SelectItem key={option.id} value={option.name}>
+                        {option.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -210,7 +216,7 @@ export function ProductsView() {
               </label>
             </div>
           </div>
-          <div className="table-head product-head">
+          <div className={`table-head product-head${isAdmin ? '' : ' product-no-actions'}`}>
             <span>IMAGE</span>
             <span>PRODUCT ID</span>
             <span>PRODUCT NAME</span>
@@ -218,10 +224,10 @@ export function ProductsView() {
             <span>COST (₦)</span>
             <span>SELLING (₦)</span>
             <span>STATUS</span>
-            <span>ACTIONS</span>
+            {isAdmin && <span>ACTIONS</span>}
           </div>
           {productsQuery.isLoading && (
-            <div className="table-empty">Loading products...</div>
+            <ProductRowsSkeleton showActions={isAdmin} />
           )}
           {productsQuery.isError && (
             <div className="table-empty">
@@ -232,7 +238,7 @@ export function ProductsView() {
             <div className="table-empty">No products match the current filters.</div>
           )}
           {productsQuery.isSuccess && filtered.map((product) => (
-            <div className="product-row" key={product.id}>
+            <div className={`product-row${isAdmin ? '' : ' product-row-no-actions'}`} key={product.id}>
               <Link className="row-click" href={`/products/${encodeURIComponent(product.sku)}`}>
                 <div className="catalog-thumb">
                   <img src={product.productImageUrl} alt={product.name} />
@@ -246,7 +252,7 @@ export function ProductsView() {
                 <strong className="amber-text">{money(product.sellingPrice)}</strong>
                 <StatusBadge>{productStatus(product)}</StatusBadge>
               </Link>
-              <div className="action-menu-wrap">
+              {isAdmin && <div className="action-menu-wrap">
                 <button
                   className="more product-more"
                   aria-label={`Actions for ${product.name}`}
@@ -276,7 +282,7 @@ export function ProductsView() {
                   </div>,
                   document.body
                 )}
-              </div>
+              </div>}
             </div>
           ))}
           <div className="table-footer">

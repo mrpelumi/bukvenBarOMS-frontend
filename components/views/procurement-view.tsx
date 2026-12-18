@@ -232,6 +232,7 @@ export function ProcurementView() {
                   <time>{formatAge(request.createdAt)}</time>
                   <h3>{request.purchaseNeed}</h3>
                   <p>Supplier: {request.supplier}</p>
+                  <p>Owner ID: {request.ownerId}</p>
                   <footer>{request.items.length} Items <ArrowRight /></footer>
                 </button>
               ))}

@@ -346,6 +346,8 @@ export function InventoryMovementFormView({ mode }: { mode: Mode }) {
                   <label className="wide" data-invalid={transferForm.formState.errors.notes ? true : undefined}>
                     Notes
                     <textarea
+                      className="inventory-notes-input"
+                      maxLength={100}
                       placeholder="Add operational context for approval and audit..."
                       aria-invalid={!!transferForm.formState.errors.notes}
                       {...transferForm.register('notes')}
@@ -466,6 +468,8 @@ export function InventoryMovementFormView({ mode }: { mode: Mode }) {
                   <label className="wide" data-invalid={adjustmentForm.formState.errors.notes ? true : undefined}>
                     Notes
                     <textarea
+                      className="inventory-notes-input"
+                      maxLength={100}
                       placeholder="Add operational context for approval and audit..."
                       aria-invalid={!!adjustmentForm.formState.errors.notes}
                       {...adjustmentForm.register('notes')}

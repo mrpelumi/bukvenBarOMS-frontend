@@ -2,26 +2,46 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CreditCard, FileText, GlassWater, LayoutDashboard, Package, Plus, ReceiptText, Settings, ShoppingCart, X } from 'lucide-react'
+import { CreditCard, FileText, GlassWater, LayoutDashboard, Package, Plus, ReceiptText, ShoppingCart, Tags, X } from 'lucide-react'
+import { nonAdminHomePath } from '@/lib/auth/access'
 import type { NavRoute } from '@/lib/types'
 
-const navItems: NavRoute[] = [
-  { label: 'Dashboard', href: '/', icon: LayoutDashboard },
-  { label: 'Sales', href: '/sales', icon: CreditCard },
+type AppNavRoute = NavRoute & {
+  adminOnly?: boolean
+  nonAdminOnly?: boolean
+}
+
+const navItems: AppNavRoute[] = [
+  { label: 'Dashboard', href: '/reports/dashboard', icon: LayoutDashboard, adminOnly: true },
+  { label: 'Sales', href: '/sales', icon: CreditCard, adminOnly: true },
+  { label: 'Sales Transactions', href: nonAdminHomePath, icon: CreditCard, nonAdminOnly: true },
   { label: 'Inventory', href: '/inventory', icon: Package },
   { label: 'Products', href: '/products', icon: GlassWater },
-  { label: 'Procurement', href: '/procurement', icon: ShoppingCart },
-  { label: 'Expenses', href: '/expenses', icon: ReceiptText },
-  { label: 'Reports', href: '/reports', icon: FileText },
+  { label: 'Product Categories', href: '/products/categories', icon: Tags, adminOnly: true },
+  { label: 'Procurement', href: '/procurement', icon: ShoppingCart, adminOnly: true },
+  { label: 'Expenses', href: '/expenses', icon: ReceiptText, adminOnly: true },
+  { label: 'Reports', href: '/reports', icon: FileText, adminOnly: true },
 ]
 
 type Props = {
+  isAdmin: boolean
   mobileOpen: boolean
   onClose: () => void
 }
 
-export function Sidebar({ mobileOpen, onClose }: Props) {
+export function Sidebar({ isAdmin, mobileOpen, onClose }: Props) {
   const pathname = usePathname()
+  const visibleNavItems = navItems.filter((item) => {
+    if (item.adminOnly && !isAdmin) {
+      return false
+    }
+
+    if (item.nonAdminOnly && isAdmin) {
+      return false
+    }
+
+    return true
+  })
 
   return (
     <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
@@ -36,8 +56,15 @@ export function Sidebar({ mobileOpen, onClose }: Props) {
         <X />
       </button>
       <nav className="side-nav" aria-label="Primary navigation">
-        {navItems.map(({ label, href, icon: Icon }) => {
-          const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href)
+        {visibleNavItems.map(({ label, href, icon: Icon }) => {
+          const isActive = href === '/'
+            ? pathname === '/'
+            : pathname === href || (
+              pathname.startsWith(`${href}/`) &&
+              !(href === '/products' && pathname.startsWith('/products/categories')) &&
+              !(href === '/reports' && pathname.startsWith('/reports/dashboard'))
+            )
+
           return (
             <Link
               key={label}
@@ -54,14 +81,6 @@ export function Sidebar({ mobileOpen, onClose }: Props) {
       <div className="side-bottom">
         <Link className="batch-button" href="/sales/batch" onClick={onClose}>
           <Plus /> New Batch
-        </Link>
-        <Link
-          className={`nav-item ${pathname.startsWith('/settings') ? 'active' : ''}`}
-          href="/settings"
-          onClick={onClose}
-        >
-          <Settings />
-          <span>Settings</span>
         </Link>
       </div>
     </aside>

@@ -13,8 +13,8 @@ type PurchaseRecord = Order | ProcurementRequest | PurchaseOrderResponse
 
 export const purchaseOrderSchema = z
   .object({
-    purchaseNeed: z.string().trim().min(2, 'Enter a purchase need.'),
-    supplier: z.string().trim().min(2, 'Enter a supplier.'),
+    purchaseNeed: z.string().trim().min(1, 'Select a purchase need.'),
+    supplier: z.string().trim().min(2, 'Enter a supplier.').max(100, 'Supplier must be 100 characters or fewer.'),
     expectedDelivery: z
       .string()
       .min(1, 'Choose an expected delivery date.')
